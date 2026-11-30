@@ -1,18 +1,18 @@
 // T39-3 · E2E de US-39 (cancelar un pedido indicando el motivo). Casos: docs/especificacion/E06 (US-39).
 // Los pedidos se insertan en la BD como pendientes (B pide 10 petos de A2 o 4 balones de A1 a A) y, cuando el
 // caso lo pide, se aceptan y se cobran por la API para que la reserva de unidades (US-34) sea la real.
-// Los casos se omiten mientras no estén en la rama la tabla `pedidos` (T32-1),
-// `POST /api/pedidos/:id/cancelar` (T39-1) o la pantalla `/pedidos/:id` (T32-5).
+// Los límites de la explicación y la migración se prueban en su nivel: backend/test/pedidos-cancelar-validacion.test.js
+// y supabase/tests/pedidos_cancelado.sql.
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, columnasDe, cuerpoPedido, datosCentro, hayPantallaPedido,
-  hayTablaPedidos, postPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, columnasDe, cuerpoPedido, datosCentro, postPedido,
+  retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
-  EXPLICA, LARGO, TRANSICION, aceptar, anuncioConPedido, cambiarEstado, contarAcciones, errorDe,
-  hayRuta, pedido, tokenSinConfirmar,
+  EXPLICA, TRANSICION, aceptar, anuncioConPedido, cambiarEstado, contarAcciones, errorDe, pedido,
+  tokenSinConfirmar,
 } from '../pedidos-respuesta.js';
 
 const DIALOGO = 'Cancelar el pedido';
@@ -52,18 +52,15 @@ test.afterAll(async () => {
   await db.close();
 });
 
-async function nuevoPedido(cambios = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
+function nuevoPedido(cambios = {}) {
   return anuncioConPedido(db, creados, { vendedor: centros.a, comprador: centros.b, anuncio: A2, unidades: 10, ...cambios });
 }
 
-async function conApi(request, cuentas, pedidoId) {
-  const tokens = {
+async function conApi(request, cuentas) {
+  return {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
-  test.skip(!(await hayRuta(request, tokens.b, pedidoId, 'cancelar')), 'POST /api/pedidos/:id/cancelar (T39-1) aún no está en esta rama.');
-  return tokens;
 }
 
 function cancelar(request, token, id, datos) {
@@ -77,7 +74,7 @@ function marcarPagado(request, token, id) {
 // Pedido de 4 balones de A1 aceptado por A con la API: A1 pasa de 12 a 8 disponibles (US-34).
 async function pedidoAceptado(request, cuentas) {
   const creado = await nuevoPedido({ anuncio: A1, unidades: 4 });
-  const tokens = await conApi(request, cuentas, creado.id);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, creado.id)).status()).toBe(200);
   expect(await anuncio(db, creado.anuncioId)).toEqual({ estado: 'activo', unidades_disponibles: 8 });
   return { ...creado, tokens };
@@ -85,7 +82,8 @@ async function pedidoAceptado(request, cuentas) {
 
 async function alPedido(page, cuentas, id, email) {
   await entrar(page, email, cuentas.password);
-  test.skip(!(await hayPantallaPedido(page, id)), 'La pantalla /pedidos/:id (T32-5) aún no está en esta rama.');
+  await page.goto(`/pedidos/${id}`);
+  await expect(page.getByRole('heading', { level: 1, name: /^Pedido de / })).toBeVisible();
 }
 
 async function salirYEntrarComo(page, cuentas, id, email) {
@@ -119,9 +117,8 @@ async function opcionesDe(ventana) {
 
 // ---------------------------------------------------------------- flujos e2e
 
-test('US-39 · E2E-1 · el comprador cancela un pedido pendiente y el vendedor ve el motivo', async ({ page, request, cuentas }) => {
+test('US-39 · E2E-1 · el comprador cancela un pedido pendiente y el vendedor ve el motivo', async ({ page, cuentas }) => {
   const { id, anuncioId } = await nuevoPedido();
-  await conApi(request, cuentas, id);
   await alPedido(page, cuentas, id, cuentas.centroB);
   const main = page.getByRole('main');
   const ventana = await abrirDialogo(page);
@@ -217,7 +214,7 @@ test('US-39 · E2E-3 · un pedido cobrado no se puede cancelar', async ({ page, 
 
 test('US-39 · E2E-4 · motivo de otro papel, pedido rechazado y tercero', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
 
   // CA6: el comprador con un motivo del vendedor (y al revés).
   const delVendedor = await errorDe(await cancelar(request, tokens.b, id, { motivo_codigo: 'material_no_disponible' }), 400, 'DATOS_INVALIDOS');
@@ -242,9 +239,8 @@ test('US-39 · E2E-4 · motivo de otro papel, pedido rechazado y tercero', async
 
 // ---------------------------------------------------------------- criterios de aceptación
 
-test('US-39 · CA2 · motivo obligatorio y «Otro motivo» con explicación, sin enviar nada', async ({ page, request, cuentas }) => {
+test('US-39 · CA2 · motivo obligatorio y «Otro motivo» con explicación, sin enviar nada', async ({ page, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
   await alPedido(page, cuentas, id, cuentas.centroB);
   const ventana = await abrirDialogo(page);
   const envios = contarAcciones(page, 'cancelar');
@@ -266,44 +262,21 @@ test('US-39 · CA2 · motivo obligatorio y «Otro motivo» con explicación, sin
   expect(envios).toHaveLength(0);
 });
 
-test('US-39 · CA2 y CA6 · límites de la explicación en la API', async ({ request, cuentas }) => {
-  const { id: primero } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, primero);
-  const casos = [
-    // [motivo, texto, error esperado en details.motivo_texto o null si se acepta]
-    ['otro', 'a'.repeat(9), EXPLICA],
-    ['otro', `   ${'a'.repeat(9)}   `, EXPLICA], // los espacios de los extremos no cuentan
-    ['otro', '', EXPLICA],
-    ['otro', 'a'.repeat(301), LARGO],
-    ['sin_respuesta', 'a'.repeat(301), LARGO],
-    ['otro', 'a'.repeat(10), null],
-    ['otro', 'a'.repeat(300), null],
-    ['ya_no_necesario', '', null],
-  ];
-  for (const [motivo, texto, esperado] of casos) {
-    const { id } = await nuevoPedido();
-    const res = await cancelar(request, tokens.b, id, { motivo_codigo: motivo, motivo_texto: texto });
-    if (esperado) {
-      const error = await errorDe(res, 400, 'DATOS_INVALIDOS');
-      expect(error.details.motivo_texto, `${motivo} con ${texto.length} caracteres`).toBe(esperado);
-      expect((await pedido(db, id)).estado).toBe('pendiente');
-    } else {
-      expect(res.status(), `${motivo} con ${texto.length} caracteres`).toBe(200);
-      const { pedido: respuesta } = await res.json();
-      expect(respuesta.motivo_texto ?? '').toBe(texto.trim());
-    }
-  }
-  // Motivo ausente, inventado o del sistema.
-  for (const datos of [{}, { motivo_codigo: 'inventado' }, { motivo_codigo: 'anuncio_sin_stock' }]) {
-    const { id } = await nuevoPedido();
-    const error = await errorDe(await cancelar(request, tokens.b, id, datos), 400, 'DATOS_INVALIDOS');
-    expect(error.details).toHaveProperty('motivo_codigo');
-  }
+// Los límites (9/10/300/301, espacios, motivo ausente o inventado) los prueba el test unitario de la validación;
+// aquí basta un 400 contra el servidor real para ver que la ruta la usa.
+test('US-39 · CA2 · la API usa la validación de la explicación', async ({ request, cuentas }) => {
+  const { id } = await nuevoPedido();
+  const tokens = await conApi(request, cuentas);
+  const error = await errorDe(
+    await cancelar(request, tokens.b, id, { motivo_codigo: 'otro', motivo_texto: 'a'.repeat(9) }), 400, 'DATOS_INVALIDOS',
+  );
+  expect(error.details.motivo_texto).toBe(EXPLICA);
+  expect((await pedido(db, id)).estado).toBe('pendiente');
 });
 
 test('US-39 · CA5 · la API responde el pedido cancelado', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   expect((await (await request.get(`/api/pedidos/${id}`, { headers: autorizacion(tokens.b) })).json()).pedido.acciones)
     .toContain('cancelar');
   const res = await cancelar(request, tokens.b, id, { motivo_codigo: 'ya_no_necesario', motivo_texto: '  Cambio de planes.  ' });
@@ -318,7 +291,7 @@ test('US-39 · CA5 · la API responde el pedido cancelado', async ({ request, cu
 
 test('US-39 · CA7 y CA8 · resto de errores', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const datos = { motivo_codigo: 'sin_respuesta' };
   await errorDe(await cancelar(request, null, id, datos), 401, 'NO_AUTENTICADO');
   const token = await tokenSinConfirmar(request, cuentas);
@@ -371,7 +344,7 @@ async function enOrden(anuncioId, peticiones) {
 test('US-39 · CA10 · cancelar y aceptar a la vez: gana el primero', async ({ request, cuentas }) => {
   // Cancela primero: la aceptación ya ve el pedido cancelado y responde 409.
   const { id, anuncioId } = await nuevoPedido({ anuncio: A1, unidades: 4 });
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const [cancelacion, aceptacion] = await enOrden(anuncioId, [
     () => cancelar(request, tokens.b, id, { motivo_codigo: 'sin_respuesta' }),
     () => aceptar(request, tokens.a, id),
@@ -395,22 +368,9 @@ test('US-39 · CA10 · cancelar y aceptar a la vez: gana el primero', async ({ r
   expect(await anuncio(db, otro.anuncioId)).toEqual({ estado: 'activo', unidades_disponibles: 12 });
 });
 
-test('US-39 · CA11 · migración de cancelado_en', async ({ request, cuentas }) => {
-  const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
-  const columnas = await columnasDe(db, 'pedidos');
-  expect(columnas.has('cancelado_en')).toBe(true);
-  const { rows } = await db.query(`
-    SELECT e.enumlabel FROM pg_attribute a
-    JOIN pg_enum e ON e.enumtypid = a.atttypid
-    WHERE a.attrelid = 'public.pedidos'::regclass AND a.attname = 'motivo_codigo'`);
-  const valores = new Set(rows.map((fila) => fila.enumlabel));
-  for (const valor of Object.keys(MOTIVOS)) expect(valores.has(valor), valor).toBe(true);
-});
-
 test('US-39 · CA12 · tras cancelar, el comprador puede volver a pedir', async ({ request, cuentas }) => {
   const { id, anuncioId } = await nuevoPedido({ anuncio: A1, unidades: 4 });
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const columnas = await columnasDe(db, 'pedidos');
   await errorDe(await postPedido(request, tokens.b, cuerpoPedido(anuncioId, { columnas })), 409, 'PEDIDO_YA_PENDIENTE');
   expect((await cancelar(request, tokens.b, id, { motivo_codigo: 'error_pedido' })).status()).toBe(200);
