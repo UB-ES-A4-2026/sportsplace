@@ -15,6 +15,7 @@ import { SIN_PERMISO, TRANSICION, anuncioConPedido, cambiarEstado, errorDe, pedi
 const YA_PAGADO = 'Este pedido ya consta como cobrado.';
 const DONACION = 'Las donaciones no se cobran.';
 const FECHA_HORA = String.raw`\d{2}/\d{2}/\d{4} \d{2}:\d{2}`;
+const POR_PAGINA = 20;
 
 let db;
 let centros;
@@ -90,9 +91,18 @@ function dialogo(page, titulo) {
   return page.getByRole('dialog').filter({ hasText: titulo });
 }
 
-function filaDeLista(page, titulo) {
-  const main = page.getByRole('main');
-  return main.getByRole('row').or(main.getByRole('listitem')).or(main.getByRole('article')).filter({ hasText: titulo });
+// US-109: la bandeja pone primero los pendientes y después el resto, del más nuevo al más antiguo. Un pedido cerrado
+// y recién creado va justo detrás de los pendientes del centro (`posicion` 0 el más nuevo, 1 el anterior…): se abre la
+// página donde cae.
+async function filaEnBandeja(page, { columna, pestana, centroId, titulo, posicion = 0 }) {
+  const { rows: [{ n }] } = await db.query(
+    `SELECT count(*)::integer AS n FROM public.pedidos WHERE ${columna} = $1 AND estado = 'pendiente'`,
+    [centroId],
+  );
+  const pagina = Math.floor((n + posicion) / POR_PAGINA) + 1;
+  await page.goto(`/pedidos?pestana=${pestana}${pagina > 1 ? `&pagina=${pagina}` : ''}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Pedidos' })).toBeVisible();
+  return page.getByRole('main').getByRole('row').filter({ hasText: titulo });
 }
 
 // US-42 CA14: lanza las peticiones con la fila del pedido bloqueada desde otra conexión y solo la suelta cuando todas
@@ -251,21 +261,6 @@ test('US-80 · CA8 · la BD no deja marcar como cobrada una donación', async ()
   expect((await pedido(db, id)).pagado_en).toBeNull();
 });
 
-test('US-80 · CA9 · «Pagado» junto al estado en /pedidos, para los dos centros', async ({ page, request, cuentas }) => {
-  const { a } = await tokens(request, cuentas);
-  const { id, titulo } = await pedidoAceptado();
-  await marcarPagado(request, a, id);
-
-  await alPedido(page, cuentas.centroA, cuentas.password, id);
-  await page.goto('/pedidos?pestana=recibidos');
-  await expect(filaDeLista(page, titulo)).toContainText('Aceptado');
-  await expect(filaDeLista(page, titulo)).toContainText('Pagado');
-
-  await alPedido(page, cuentas.centroB, cuentas.password, id);
-  await page.goto('/pedidos?pestana=realizados');
-  await expect(filaDeLista(page, titulo)).toContainText('Pagado');
-});
-
 // ================================================================ US-42 · Confirmo que he recibido el material
 
 test('US-42 · E2E-1 · el comprador confirma la recepción y el vendedor lo ve (CA1, CA4, CA7)', async ({ page, cuentas }) => {
@@ -372,18 +367,28 @@ test('US-42 · CA6 · en «recibido» no hay ninguna acción para volver a «ace
   expect((await pedido(db, id)).estado).toBe('recibido');
 });
 
-test('US-42 · CA9 · «Recibido» en /pedidos para los dos centros', async ({ page, request, cuentas }) => {
-  const { b } = await tokens(request, cuentas);
-  const { id, titulo } = await pedidoAceptado();
-  await recibir(request, b, id);
+test('US-80 · CA9 y US-42 · CA9 · «Pagado» y «Recibido» junto al estado en /pedidos, para los dos centros', async ({ page, request, cuentas }) => {
+  const { a, b } = await tokens(request, cuentas);
+  // `cobrado` se queda en aceptado; `recibido` (el más nuevo) se cobra y se recibe.
+  const cobrado = await pedidoAceptado();
+  await marcarPagado(request, a, cobrado.id);
+  const recibido = await pedidoAceptado();
+  await marcarPagado(request, a, recibido.id);
+  await recibir(request, b, recibido.id);
 
-  await alPedido(page, cuentas.centroB, cuentas.password, id);
-  await page.goto('/pedidos?pestana=realizados');
-  await expect(filaDeLista(page, titulo)).toContainText('Recibido');
-
-  await alPedido(page, cuentas.centroA, cuentas.password, id);
-  await page.goto('/pedidos?pestana=recibidos');
-  await expect(filaDeLista(page, titulo)).toContainText('Recibido');
+  const lados = [
+    { email: cuentas.centroA, columna: 'vendedor_centro_id', pestana: 'recibidos', centroId: centros.a.id },
+    { email: cuentas.centroB, columna: 'comprador_centro_id', pestana: 'realizados', centroId: centros.b.id },
+  ];
+  for (const { email, ...bandeja } of lados) {
+    await alPedido(page, email, cuentas.password, recibido.id);
+    const filaRecibido = await filaEnBandeja(page, { ...bandeja, titulo: recibido.titulo });
+    await expect(filaRecibido.getByText('Recibido', { exact: true })).toBeVisible();
+    await expect(filaRecibido.getByText('Pagado', { exact: true })).toBeVisible();
+    const filaCobrado = await filaEnBandeja(page, { ...bandeja, titulo: cobrado.titulo, posicion: 1 });
+    await expect(filaCobrado.getByText('Aceptado', { exact: true })).toBeVisible();
+    await expect(filaCobrado.getByText('Pagado', { exact: true })).toBeVisible();
+  }
 });
 
 test('US-42 · CA12 · 401 sin sesión y 403 con el email sin confirmar', async ({ request, cuentas }) => {
