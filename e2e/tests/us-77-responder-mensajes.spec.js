@@ -98,7 +98,8 @@ test('US-77 · E2E-1 · el vendedor llega desde «Mis anuncios» y responde (CA1
   await page.getByRole('link', { name: 'Mis anuncios', exact: true }).click();
   const fila = filaDeMisAnuncios(page, titulo);
   const enlace = fila.getByRole('link', { name: /^1 conversación/ });
-  await expect(enlace).toHaveText('● 1 conversación Hay mensajes sin leer.');
+  await expect(enlace).toHaveText('● 1 conversación');
+  await expect(enlace).toHaveAccessibleName('1 conversación. Hay mensajes sin leer.');
 
   // 2) La lista: una fila con el centro de B y el resumen de su mensaje.
   await enlace.click();
@@ -166,7 +167,7 @@ test('US-77 · E2E-2 · al abrirla queda leída y, al responder, sube la primera
   // En «Mis anuncios» sigue el punto azul, porque queda una sin leer (CA1 y CA10).
   await page.goto('/mis-anuncios');
   await expect(filaDeMisAnuncios(page, titulo).getByRole('link', { name: /^2 conversaciones/ }))
-    .toHaveText('● 2 conversaciones Hay mensajes sin leer.');
+    .toHaveAccessibleName('2 conversaciones. Hay mensajes sin leer.');
 });
 
 test('US-77 · E2E-3 · otro centro: la API responde 404 y la pantalla «Este anuncio no existe.» (CA3, CA9)', async ({ page, request, cuentas }) => {
