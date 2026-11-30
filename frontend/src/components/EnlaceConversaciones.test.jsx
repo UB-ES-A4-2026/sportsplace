@@ -17,15 +17,17 @@ function pintar(anuncio) {
 describe('EnlaceConversaciones (US-77 CA1, CA10)', () => {
   test('con conversaciones sin leer: enlace «● 1 conversación» a /mis-anuncios/:id/conversaciones', () => {
     pintar({ id: 'a1', num_conversaciones: 1, conversaciones_sin_leer: 1 });
-    const enlace = screen.getByRole('link', { name: '1 conversación Hay mensajes sin leer.' });
+    const enlace = screen.getByRole('link', { name: '1 conversación. Hay mensajes sin leer.' });
     assert.equal(enlace.getAttribute('href'), '/mis-anuncios/a1/conversaciones');
-    assert.equal(enlace.querySelector('.punto-sin-leer').textContent, '● ');
+    assert.equal(enlace.textContent, '● 1 conversación');
+    assert.equal(enlace.querySelector('.punto-sin-leer').getAttribute('aria-hidden'), 'true');
   });
 
   test('todas leídas: «3 conversaciones» sin punto', () => {
     pintar({ id: 'a1', num_conversaciones: 3, conversaciones_sin_leer: 0 });
     const enlace = screen.getByRole('link', { name: '3 conversaciones' });
     assert.equal(enlace.querySelector('.punto-sin-leer'), null);
+    assert.equal(enlace.getAttribute('aria-label'), null);
   });
 
   test('sin conversaciones: «Sin conversaciones» y ningún enlace', () => {

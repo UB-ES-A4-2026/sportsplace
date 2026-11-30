@@ -10,10 +10,11 @@ export default function EnlaceConversaciones({ anuncio }) {
     <p className="fila-conversaciones">
       {enlace
         ? (
-          <Link to={enlace}>
+          // Con mensajes sin leer, el nombre accesible lo dice («1 conversación. Hay mensajes sin leer.»); el punto
+          // es solo visual. El nombre empieza por el texto visible (WCAG 2.5.3).
+          <Link to={enlace} aria-label={sinLeer ? `${texto}. ${TEXTOS.sinLeer}` : undefined}>
             {sinLeer && <span className="punto-sin-leer" aria-hidden="true">● </span>}
             {texto}
-            {sinLeer && <span className="solo-lectores"> {TEXTOS.sinLeer}</span>}
           </Link>
         )
         : <span className="fila-sin-conversaciones">{texto}</span>}
