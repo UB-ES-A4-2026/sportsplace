@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleAlert, History } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { enviarMensaje, obtenerConversacion } from '../api/mensajes.js';
+import useMarcarLeida from '../mensajes/useMarcarLeida.js';
 import Aviso from '../components/Aviso.jsx';
 import CabeceraAnuncioMensajes from '../components/CabeceraAnuncioMensajes.jsx';
 import CuadroMensaje from '../components/CuadroMensaje.jsx';
@@ -71,6 +72,8 @@ export default function ConversacionPage() {
 
   // CA14: cada 15 s, con la pestaña visible, se piden los mensajes posteriores al último (sin tiempo real).
   const cargado = Boolean(hilo);
+  // US-77 CA7: abrirla la marca como leída para mi centro.
+  useMarcarLeida(id, cargado);
   useEffect(() => {
     if (!cargado) return undefined;
     const control = new AbortController();
