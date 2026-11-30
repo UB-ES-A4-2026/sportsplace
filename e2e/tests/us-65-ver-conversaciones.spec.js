@@ -2,8 +2,8 @@
 // Papeles de la base común de E05 (e2e/conversaciones.js): A hace de CNS, B de CEG y el centro sin confirmar de
 // EET, que no puede entrar y solo sirve para tener en la BD conversaciones ajenas a B. Las conversaciones se
 // insertan en la BD; cada caso borra al acabar las suyas y retira sus anuncios.
-// Los casos se omiten mientras no estén en la rama `GET /api/conversaciones` y `/no-leidas` (T65-1, #402),
-// `POST /api/conversaciones/:id/leida` (T77-1, de US-77) o la pantalla `/mensajes` (T65-2, #403).
+// Sin omisiones: hasta que la story tenga T65-1 (#402), T65-2 (#403) y `POST /api/conversaciones/:id/leida`
+// (T77-1, de US-77), los casos fallan a la vista.
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
@@ -31,6 +31,16 @@ test.beforeAll(async ({ cuentas }) => {
   };
 });
 
+// Los recuentos de la especificación cuentan solo las conversaciones del caso: antes de cada uno se borran las que
+// queden de los centros de prueba (los specs van de uno en uno, workers: 1).
+test.beforeEach(async () => {
+  const ids = [centros.a.id, centros.b.id, centros.otro.id];
+  const deCentros = `SELECT id FROM public.conversaciones
+    WHERE centro_comprador_id = ANY($1::uuid[]) OR centro_vendedor_id = ANY($1::uuid[])`;
+  await db.query(`DELETE FROM public.mensajes WHERE conversacion_id IN (${deCentros})`, [ids]);
+  await db.query(`DELETE FROM public.conversaciones WHERE id IN (${deCentros})`, [ids]);
+});
+
 test.afterEach(async () => {
   if (db) await limpiarAnuncios(db, creados);
   creados = [];
@@ -52,36 +62,18 @@ function marcarLeida(request, token, id) {
   return request.post(`/api/conversaciones/${id}/leida`, { headers: autorizacion(token) });
 }
 
-// Tokens de A y B, con el caso omitido si la bandeja de la API aún no está en la rama.
 async function conApi(request, cuentas) {
-  const tokens = {
+  return {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
-  test.skip((await listaConversaciones(request, tokens.a)).status() !== 200, 'GET /api/conversaciones (T65-1) aún no está en esta rama.');
-  test.skip((await noLeidas(request, tokens.a)).status() !== 200, 'GET /api/conversaciones/no-leidas (T65-1) aún no está en esta rama.');
-  return tokens;
 }
 
 // T65-2: la pantalla `/mensajes` se titula «Mensajes».
 async function aLaBandeja(page, email, password) {
   await entrar(page, email, password);
   await page.goto('/mensajes');
-  const hay = await page.getByRole('heading', { level: 1, name: 'Mensajes', exact: true })
-    .waitFor({ timeout: 5_000 }).then(() => true, () => false);
-  test.skip(!hay, 'La pantalla /mensajes (T65-2) aún no está en esta rama.');
-}
-
-// Las conversaciones de los centros de prueba son solo las que siembra cada caso (los demás specs borran las
-// suyas al acabar). Si quedan otras en este entorno, los recuentos no serían los de la especificación.
-async function sinOtrasConversaciones(...ids) {
-  const { rows: [{ n }] } = await db.query(
-    `SELECT count(*)::int AS n FROM public.conversaciones
-     WHERE (centro_comprador_id = ANY($1::uuid[]) OR centro_vendedor_id = ANY($1::uuid[]))
-       AND NOT (anuncio_id = ANY($2::uuid[]))`,
-    [ids, creados],
-  );
-  test.skip(n > 0, `Hay ${n} conversaciones de los centros de prueba que no son de este caso.`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Mensajes', exact: true })).toBeVisible();
 }
 
 async function nuevoAnuncio(centro, cambios = {}) {
@@ -127,7 +119,6 @@ test('US-65 · E2E-1 · camino feliz: contador, orden, negrita y leída al abrir
   const a1 = await nuevoAnuncio(centros.a);
   const a2 = await nuevoAnuncio(centros.a, A2);
   const tokens = await conApi(request, cuentas);
-  await sinOtrasConversaciones(centros.a.id);
 
   // 1) A tiene C1 (A1 con B) y C2 (A2 con el tercero, ya leída); B escribe un mensaje nuevo en C1.
   const c2 = await insertarConversacion(db, {
@@ -179,7 +170,6 @@ test('US-65 · E2E-2 · pestañas «Como comprador» y «Como vendedor»', async
   const b1 = await nuevoAnuncio(centros.b, { titulo: 'Petos de entrenamiento talla M' });
   const a2 = await nuevoAnuncio(centros.a, A2);
   const tokens = await conApi(request, cuentas);
-  await sinOtrasConversaciones(centros.b.id);
 
   // B tiene C1 como comprador (A1) y C3 como vendedor (B1). C2 es de A con el tercero: nunca aparece para B.
   const c1 = await insertarConversacion(db, {
@@ -221,7 +211,6 @@ test('US-65 · E2E-2 · pestañas «Como comprador» y «Como vendedor»', async
 
 test('US-65 · E2E-3 · paginación de 20 en 20', async ({ page, request, cuentas }) => {
   const tokens = await conApi(request, cuentas);
-  await sinOtrasConversaciones(centros.a.id);
 
   // 25 conversaciones de A como vendedor, cada una en su anuncio.
   for (let i = 1; i <= 25; i += 1) {
@@ -275,7 +264,6 @@ test('US-65 · E2E-3 · paginación de 20 en 20', async ({ page, request, cuenta
 test('US-65 · E2E-4 · mis mensajes no la ponen como no leída', async ({ page, request, cuentas }) => {
   const a1 = await nuevoAnuncio(centros.a);
   const tokens = await conApi(request, cuentas);
-  await sinOtrasConversaciones(centros.b.id);
 
   // C1 con la pregunta de B y la respuesta de A, ya leída por B.
   const c1 = await insertarConversacion(db, {
@@ -307,7 +295,6 @@ test('US-65 · E2E-4 · mis mensajes no la ponen como no leída', async ({ page,
 
 test('US-65 · E2E-5 · bandeja vacía', async ({ page, request, cuentas }) => {
   const tokens = await conApi(request, cuentas);
-  await sinOtrasConversaciones(centros.b.id);
 
   // CA11 y CA13 sin conversaciones.
   expect(await (await listaConversaciones(request, tokens.b)).json())
@@ -339,9 +326,7 @@ test('US-65 · CA14 · marcar leída: 204 para mi centro y 404 para otro', async
   const ajena = await insertarConversacion(db, {
     anuncioId: a2, comprador: centros.otro, vendedor: centros.a, mensajes: [{ autor: centros.otro, texto: 'Hola' }],
   });
-  const res = await marcarLeida(request, tokens.a, c1);
-  test.skip([404, 405].includes(res.status()), 'POST /api/conversaciones/:id/leida (T77-1) aún no está en esta rama.');
-  expect(res.status()).toBe(204);
+  expect((await marcarLeida(request, tokens.a, c1)).status()).toBe(204);
   expect(await leidaHasta(c1, 'vendedor')).not.toBeNull();
   // Solo cambia la lectura de mi centro.
   expect(await leidaHasta(c1, 'comprador')).toBeNull();
