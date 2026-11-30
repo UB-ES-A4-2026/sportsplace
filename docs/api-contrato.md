@@ -951,7 +951,7 @@ Con otro método en `/api/favoritos/:anuncio_id`, `405` con `Allow: PUT, DELETE`
 
 ### Datos
 
-Tabla `public.favoritos` (migración `20261126190000_crear_favoritos.sql`, CA17): `centro_id` (FK `centros`, `ON DELETE CASCADE`), `anuncio_id` (FK `anuncios`, `ON DELETE CASCADE`) y `creado_en`; clave primaria (`centro_id`, `anuncio_id`) e índice `favoritos_centro_creado` (`centro_id`, `creado_en DESC`, `anuncio_id`). El disparador `anuncios_borrar_favoritos_al_retirar` borra los favoritos de un anuncio al pasar a `retirado`. RLS activada y sin permisos para `anon` ni `authenticated`: solo la API accede.
+Tabla `public.favoritos` (migración `20261130190000_crear_favoritos.sql`, CA17): `centro_id` (FK `centros`, `ON DELETE CASCADE`), `anuncio_id` (FK `anuncios`, `ON DELETE CASCADE`) y `creado_en`; clave primaria (`centro_id`, `anuncio_id`) e índice `favoritos_centro_creado` (`centro_id`, `creado_en DESC`, `anuncio_id`). El disparador `anuncios_borrar_favoritos_al_retirar` borra los favoritos de un anuncio al pasar a `retirado`. RLS activada y sin permisos para `anon` ni `authenticated`: solo la API accede.
 
 ## Configuración del correo de recuperación (T04-1 / US-04)
 
