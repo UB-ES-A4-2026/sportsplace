@@ -144,7 +144,7 @@ Como responsable de un centro deportivo que necesita material, quiero pedir un n
 
 *Navegación*
 - CA1. En `/anuncios/:id` el botón «Pedir» se ve solo si el anuncio es de otro centro, está `activo` y el centro no tiene un pedido `pendiente` en él.
-- CA2. Si el anuncio es propio, no se ve «Pedir» (en su lugar están las acciones de E03). Si el anuncio está `reservado`, se ve deshabilitado con el texto «No disponible».
+- CA2. Si el anuncio es propio, no se ve «Pedir» (en su lugar están las acciones de E03). Si el anuncio está `reservado`, se ve deshabilitado con el texto «Reservado».
 - CA3. Con pedido pendiente propio, se ve «Ya tienes un pedido pendiente en este anuncio.» y «Ver mi pedido» lleva a `/pedidos/:id` de ese pedido.
 - CA4. «Pedir» lleva a `/anuncios/:id/pedir`. Sin sesión, la ruta redirige a `/entrar` y, tras entrar, vuelve a `/anuncios/:id/pedir`.
 - CA5. Al abrir `/anuncios/:id/pedir` de un anuncio propio, no activo o inexistente, la web muestra «Este anuncio no está disponible para pedidos.» con el enlace «Volver al catálogo» → `/catalogo`.
@@ -216,7 +216,11 @@ Como responsable de un centro que participa en un pedido (como comprador o como 
 3. Veo los botones de las acciones que puedo hacer en ese momento.
 
 **Pantallas para el boceto**
-- `/pedidos/:id`: «Pedido de <titulo_anuncio>». En orden: (1) enlace «← Volver a pedidos» → `/pedidos` (pestaña según mi papel); (2) etiqueta de estado y, si aplica, «Pagado»; (3) frase de situación (CA5); (4) tarjeta del anuncio: foto, título (enlace a `/anuncios/:id` si sigue visible), modalidad; (5) «Datos del pedido»: Unidades, Precio por unidad, Total (o «Donación: sin coste»), Forma de pago [US-35], Entrega [US-40], Mensaje del comprador (o «Sin mensaje»); (6) «Comprador» o «Vendedor» (el otro centro): nombre y localidad; email y teléfono solo si aceptado/recibido; (7) «Motivo» si rechazado o cancelado; (8) «Historial»: «Pedido el dd/mm/aaaa hh:mm», «Aceptado el…», «Rechazado el…», «Cancelado el… por <comprador|vendedor>», «Marcado como pagado el…»; (9) barra de acciones (botones de US-33, US-79, US-80, US-39, E07 según `acciones`).
+- `/pedidos/:id`: «Pedido de <titulo_anuncio>». Diseño de dos columnas (diseño «con vida», #361 bloque B); el orden del DOM es el visual (orden del foco, WCAG 2.4.3).
+  1. Fila de arriba: enlace «← Volver a pedidos» → `/pedidos` (pestaña según mi papel), el título y la etiqueta de estado en pastilla con su icono y, si aplica, «Pagado».
+  2. Columna izquierda, **panel de la situación** (del color del estado): la frase de situación (CA5) y, en la misma fila, las acciones que tengo según `acciones` (botones de US-33, US-79, US-80, US-39 y E07). Dentro del panel van también: el aviso de US-34 si faltan unidades; con el pedido aceptado o recibido, el email y el teléfono del otro centro (`mailto:`/`tel:`); y, si está rechazado o cancelado, el «Motivo» (US-79, US-39). El comprador ve además, al principio del panel, el seguimiento en 3 pasos (Pedido enviado → respuesta del vendedor → Material recibido).
+  3. Columna izquierda, tarjeta **«Datos del pedido»**: el anuncio (foto, título con enlace a `/anuncios/:id` si sigue visible, modalidad) y las cifras: Unidades, Precio por unidad, Total (o «Donación: sin coste»), Forma de pago [US-35] y Mensaje del comprador (o «Sin mensaje»).
+  4. Columna derecha: el otro centro («Comprador» o «Vendedor»: nombre y localidad), «Entrega» [US-40] con la dirección e «Historial»: «Pedido el dd/mm/aaaa hh:mm», «Aceptado el…», «Rechazado el…», «Cancelado el… por <comprador|vendedor>», «Marcado como pagado el…».
 
 **Criterios de aceptación**
 
@@ -227,7 +231,7 @@ Como responsable de un centro que participa en un pedido (como comprador o como 
 
 *Comportamiento*
 - CA4. La pantalla muestra «Cargando…» mientras carga y «No se ha podido cargar. » + «Reintentar» si falla.
-- CA5. Frase de situación según estado y papel: pendiente/comprador «Esperando la respuesta de <vendedor>.»; pendiente/vendedor «<comprador> te ha pedido este material. Acepta o rechaza el pedido.»; aceptado «Pedido aceptado. Acordad la entrega y el pago.»; rechazado «<vendedor> ha rechazado el pedido.»; cancelado «Pedido cancelado por <centro>.»; recibido «Material recibido. Pedido cerrado.»
+- CA5. Frase de situación según estado y papel: pendiente/comprador «Esperando la respuesta de <vendedor>.»; pendiente/vendedor «<comprador> te ha pedido este material. Acepta o rechaza el pedido.»; aceptado «Pedido aceptado. Acordad la entrega y el pago.» (en una donación, «Pedido aceptado. Acordad la entrega.»); rechazado «<vendedor> ha rechazado el pedido.»; cancelado «Pedido cancelado por <centro>.»; recibido «Material recibido.»
 - CA6. Importes con formato «1.234,50 €»; fechas «dd/mm/aaaa hh:mm» hora de Madrid.
 - CA7. El email y el teléfono del otro centro se muestran solo en `aceptado` y `recibido`; en otro estado la sección muestra solo nombre y localidad.
 - CA8. Si el anuncio está `retirado`, el título se muestra sin enlace con «(anuncio retirado)».
@@ -288,7 +292,7 @@ Como responsable de un centro, quiero una pantalla con los pedidos que me hacen 
 - CA14. Sin token `401`; email sin confirmar `403 EMAIL_NO_CONFIRMADO`.
 
 **Flujos e2e**
-- E2E-1. Con el pedido de 4 balones pendiente, Les Corts ve «Pedidos ①» en la cabecera, entra, pestaña «Recibidos (1 pendientes)»: fila «Balones de baloncesto talla 7 · Escola de Bàsquet Gràcia · 4 · 34,00 € · Pendiente».
+- E2E-1. Con el pedido de 4 balones pendiente, Les Corts ve «Pedidos ①» en la cabecera, entra, pestaña «Recibidos (1 pendiente)»: fila «Balones de baloncesto talla 7 · Escola de Bàsquet Gràcia · 4 · 34,00 € · Pendiente».
 - E2E-2. Gràcia entra en «Realizados»: ve el pedido de A1 y el de A2 («Donación»), pendientes primero.
 - E2E-3. Sabadell: ambas pestañas con los textos vacíos de CA7.
 - E2E-4. Con 21 pedidos recibidos sembrados: página 1 con 20, «Siguiente» muestra 1.
@@ -299,7 +303,7 @@ Como responsable de un centro, quiero una pantalla con los pedidos que me hacen 
 - T109-3 · QA: automatizar E2E-1…4 y los CA.
 
 **Decisiones pendientes**
-- Pluralización «(1 pendientes)». Propuesta: «(1 pendiente)» / «(n pendientes)».
+- ~~Pluralización «(1 pendientes)»~~. Decidido (QA, 15/11): «(1 pendiente)» / «(n pendientes)».
 
 ---
 
@@ -316,7 +320,7 @@ Como responsable de un centro que ha publicado material, quiero aceptar un pedid
 4. El pedido pasa a «Aceptado», veo los datos de contacto del comprador y el aviso «Pedido aceptado.»
 
 **Pantallas para el boceto**
-- `/pedidos/:id` (vendedor, pendiente): barra de acciones con «Aceptar» (principal, verde) y «Rechazar» (US-79).
+- `/pedidos/:id` (vendedor, pendiente): en el panel de la situación, «Rechazar» (US-79) y «Aceptar» (principal, verde), en este orden.
 - Diálogo: título «¿Aceptar el pedido?», texto «Te comprometes a entregar <n> unidades de «<título>» a <comprador>. Después tendréis que acordar la entrega y el pago.», botones «Aceptar pedido» y «Cancelar».
 
 **Criterios de aceptación**
@@ -436,7 +440,7 @@ Como responsable de un centro que compra material, quiero indicar al pedir si pa
 **Historia**
 Como responsable de un centro que vende o dona material, quiero que al aceptar un pedido sus unidades dejen de estar disponibles, para no prometer el mismo material a dos centros.
 1. Acepto un pedido de 4 balones (US-33) en un anuncio con 12: el anuncio pasa a 8 disponibles.
-2. Si acepto pedidos hasta dejarlo en 0, el anuncio se muestra como «No disponible» y los pedidos pendientes que quedaban se rechazan solos con el motivo «Se han agotado las unidades del anuncio».
+2. Si acepto pedidos hasta dejarlo en 0, el anuncio se muestra como «Reservado» y los pedidos pendientes que quedaban se rechazan solos con el motivo «Se han agotado las unidades del anuncio».
 3. Si un pedido aceptado se cancela, sus unidades vuelven al anuncio.
 
 **Pantallas para el boceto**
@@ -446,7 +450,7 @@ Como responsable de un centro que vende o dona material, quiero que al aceptar u
 **Criterios de aceptación**
 - CA1. Aceptar resta `unidades` de `anuncios.unidades_disponibles` en la misma transacción que el cambio a `aceptado`.
 - CA2. La transacción bloquea la fila del anuncio (`SELECT ... FOR UPDATE`) antes de comprobar las unidades; si `unidades` > disponibles → no cambia nada y responde `409 UNIDADES_INSUFICIENTES`, «Solo quedan N unidades disponibles.», `details.unidades_disponibles`.
-- CA3. Si tras restar quedan 0, el anuncio pasa de `activo` a `reservado` (se ve «No disponible» en el catálogo, US-17) en la misma transacción. Si estaba `pausado`, sigue `pausado`.
+- CA3. Si tras restar quedan 0, el anuncio pasa de `activo` a `reservado` en la misma transacción y deja de verse en el catálogo y en su ficha para los demás centros (US-96 CA4). Si estaba `pausado`, sigue `pausado`.
 - CA4. En la misma transacción, todos los pedidos `pendiente` del anuncio con `unidades` > nuevas disponibles pasan a `rechazado`, `motivo_codigo='anuncio_sin_stock'`, `cerrado_por='sistema'`, `respondido_en`=ahora. Los que caben siguen pendientes.
 - CA5. El comprador de un pedido rechazado por sistema ve «Rechazado», motivo «Se han agotado las unidades del anuncio» y la frase «El pedido se ha rechazado automáticamente porque ya no quedan unidades suficientes.»
 - CA6. Cancelar un pedido `aceptado` (US-39) suma sus unidades a `unidades_disponibles`; si el anuncio estaba `reservado` vuelve a `activo`. Cancelar o rechazar un `pendiente` no toca unidades.
@@ -460,7 +464,7 @@ Como responsable de un centro que vende o dona material, quiero que al aceptar u
 **Flujos e2e**
 - E2E-1. A1 con 12; Les Corts acepta el pedido de 4 de Gràcia → A1 con 8, `activo`.
 - E2E-2 (últimas unidades). A1 con 5; pendientes: Gràcia 4, Sabadell 4, Gràcia-bis no (un pendiente por centro). Les Corts acepta Gràcia → A1 con 1; el de Sabadell pasa a `rechazado` por sistema; Sabadell lo ve con el motivo automático.
-- E2E-3 (agotar). A1 con 4; acepta pedido de 4 → A1 `reservado`, 0; en el catálogo aparece «No disponible» y «Pedir» deshabilitado.
+- E2E-3 (agotar). A1 con 4; acepta pedido de 4 → A1 `reservado`, 0; el anuncio ya no aparece en el catálogo de B.
 - E2E-4 (devolver). Gràcia cancela ese pedido aceptado (US-39) → A1 vuelve a 4 y `activo`.
 - E2E-5 (carrera). Dos peticiones paralelas de aceptar en E2E-2 → una `200`, otra `409`; disponibles = 1.
 
@@ -488,7 +492,7 @@ Como responsable de un centro que vende material, quiero marcar un pedido como c
 3. El pedido muestra la etiqueta «Pagado» y la fecha.
 
 **Pantallas para el boceto**
-- `/pedidos/:id` (vendedor, venta, aceptado o recibido, sin pagar): botón «Marcar como cobrado» en la barra de acciones.
+- `/pedidos/:id` (vendedor, venta, aceptado o recibido, sin pagar): tarjeta «Marcar como cobrado» debajo del panel de la situación, con el botón «Marcar como cobrado».
 - Diálogo «¿Has cobrado este pedido?» / «Confirma que has recibido 34,00 € de <comprador> por <forma de pago>. No se puede deshacer.» / «Sí, lo he cobrado» / «Cancelar».
 
 **Criterios de aceptación**
@@ -521,7 +525,7 @@ Como responsable de un centro que vende material, quiero marcar un pedido como c
 
 ## (3) US-39 · Cancelar un pedido indicando el motivo
 
-**Épica:** E06 · **Prioridad:** Should · **Puntos:** 3 · **Sprint:** 4 · **Depende de:** US-108, US-33 (y US-34 para devolver unidades)
+**Épica:** E06 · **Prioridad:** Should · **Puntos:** 3 · **Sprint:** 3 · **Depende de:** US-108, US-33 (y US-34 para devolver unidades)
 **Cambios respecto al backlog original:** «no entregado» se concreta como estados `pendiente` o `aceptado`, sin pago marcado ni incidencia abierta. Motivo con lista fija + texto.
 
 **Historia**
@@ -531,7 +535,7 @@ Como responsable de un centro (comprador o vendedor de un pedido), quiero cancel
 3. Pulso «Cancelar pedido» en el diálogo: el pedido pasa a «Cancelado» y la otra parte ve quién lo ha cancelado y por qué.
 
 **Pantallas para el boceto**
-- `/pedidos/:id`: botón secundario rojo «Cancelar pedido» al final de la barra de acciones.
+- `/pedidos/:id`: botón secundario rojo «Cancelar pedido», el último de las acciones del panel de la situación.
 - Diálogo «Cancelar el pedido»: texto «<otro centro> verá el motivo. No se puede deshacer.» (si `aceptado`, añade «Las unidades volverán a estar disponibles en el anuncio.»); desplegable «Motivo» (opciones de cancelación según mi papel, base común); área «Explicación» (contador «0/300»); botones «Cancelar pedido» (rojo) y «Volver».
 
 **Criterios de aceptación**
