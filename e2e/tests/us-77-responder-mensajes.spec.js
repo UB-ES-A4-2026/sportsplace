@@ -115,8 +115,15 @@ test('US-77 · E2E-1 · el vendedor llega desde «Mis anuncios» y responde (CA1
   await expect(page).toHaveURL(`/mensajes/${c1}`);
   expect(await lado(page, PREGUNTA)).toBe('izquierda');
   await campoMensaje(page).fill(RESPUESTA);
+  const envio = page.waitForResponse((respuesta) => respuesta.request().method() === 'POST'
+    && new URL(respuesta.url()).pathname === `/api/conversaciones/${c1}/mensajes`);
   await boton(page, 'Enviar').click();
+  const respuesta = await envio;
+  expect(respuesta.status()).toBe(201);
+  // La respuesta del envío ya dice que el mensaje es mío; la web lo pinta con ella, sin recargar (US-28 CA12).
+  expect((await respuesta.json()).mensaje).toMatchObject({ texto: RESPUESTA, es_mio: true });
   await expect(page.getByText(RESPUESTA, { exact: true })).toBeVisible();
+  await expect(page.locator('li.mensaje').filter({ hasText: RESPUESTA })).toHaveClass(/mensaje-mio/);
   expect(await lado(page, RESPUESTA)).toBe('derecha');
 
   // 4) BD: dos mensajes en C1, el segundo de A.
