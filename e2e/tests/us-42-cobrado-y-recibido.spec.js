@@ -285,6 +285,7 @@ test('US-42 · E2E-1 · el comprador confirma la recepción y el vendedor lo ve 
   await expect(page.getByText('Pedido marcado como recibido.', { exact: true })).toBeVisible();
   await expect(main.getByText('Recibido', { exact: true }).first()).toBeVisible();
   await expect(main.getByText(new RegExp(`^Recibido el ${FECHA_HORA}\\.$`))).toBeVisible();
+  await expect(main.getByText('Material recibido.', { exact: true })).toBeVisible();
   await expect(boton(page, 'He recibido el material')).toHaveCount(0);
   const fila = await pedido(db, id);
   expect(fila.estado).toBe('recibido');
@@ -298,7 +299,7 @@ test('US-42 · E2E-1 · el comprador confirma la recepción y el vendedor lo ve 
   await expect(boton(page, 'He recibido el material')).toHaveCount(0);
 });
 
-test('US-42 · E2E-3 · vendedor 403, tercero 404, repetir 409 y pendiente 409 (CA12)', async ({ request, cuentas }) => {
+test('US-42 · E2E-3 · 200 del comprador, vendedor 403, tercero 404, repetir 409 y pendiente 409 (CA11, CA12)', async ({ request, cuentas }) => {
   const { a, b } = await tokens(request, cuentas);
   const { id } = await pedidoAceptado();
   expect((await errorDe(await recibir(request, a, id), 403, 'SIN_PERMISO')).message).toBe(SIN_PERMISO);
@@ -310,7 +311,13 @@ test('US-42 · E2E-3 · vendedor 403, tercero 404, repetir 409 y pendiente 409 (
   }
   expect((await pedido(db, ajeno.id)).estado).toBe('aceptado');
 
-  expect((await recibir(request, b, id)).status()).toBe(200);
+  // CA11: 200 con id, estado «recibido» y «recibido_en» de ahora.
+  const antes = Date.now();
+  const res = await recibir(request, b, id);
+  expect(res.status()).toBe(200);
+  const { pedido: respuesta } = await res.json();
+  expect(respuesta).toMatchObject({ id, estado: 'recibido' });
+  expect(Math.abs(new Date(respuesta.recibido_en).getTime() - antes)).toBeLessThan(60_000);
   const recibidoEn = (await pedido(db, id)).recibido_en;
   const repetido = await errorDe(await recibir(request, b, id), 409, 'TRANSICION_NO_PERMITIDA');
   expect(repetido).toMatchObject({ message: TRANSICION, details: { estado_actual: 'recibido' } });
@@ -337,10 +344,13 @@ test('US-42 · CA1 · «recibir» solo para el comprador de un pedido aceptado',
   await expect(boton(page, 'He recibido el material')).toHaveCount(0);
 });
 
-test('US-42 · CA3 · se confirma sin la marca de cobrado y con ella (pago y recepción, independientes)', async ({ request, cuentas }) => {
+test('US-42 · CA3 · se confirma sin la marca de cobrado, con ella y en una donación (pago y recepción, independientes)', async ({ request, cuentas }) => {
   const { a, b } = await tokens(request, cuentas);
   const sinCobrar = await pedidoAceptado();
   expect((await recibir(request, b, sinCobrar.id)).status()).toBe(200);
+  const donacion = await pedidoAceptado({ anuncio: A2 });
+  expect((await recibir(request, b, donacion.id)).status()).toBe(200);
+  expect((await pedido(db, donacion.id)).pagado_en).toBeNull();
   const cobrado = await pedidoAceptado();
   await marcarPagado(request, a, cobrado.id);
   expect((await recibir(request, b, cobrado.id)).status()).toBe(200);
@@ -374,17 +384,6 @@ test('US-42 · CA9 · «Recibido» en /pedidos para los dos centros', async ({ p
   await alPedido(page, cuentas.centroA, cuentas.password, id);
   await page.goto('/pedidos?pestana=recibidos');
   await expect(filaDeLista(page, titulo)).toContainText('Recibido');
-});
-
-test('US-42 · CA11 · 200 con id, estado «recibido» y «recibido_en»', async ({ request, cuentas }) => {
-  const { b } = await tokens(request, cuentas);
-  const { id } = await pedidoAceptado();
-  const antes = Date.now();
-  const res = await recibir(request, b, id);
-  expect(res.status()).toBe(200);
-  const { pedido: respuesta } = await res.json();
-  expect(respuesta).toMatchObject({ id, estado: 'recibido' });
-  expect(Math.abs(new Date(respuesta.recibido_en).getTime() - antes)).toBeLessThan(60_000);
 });
 
 test('US-42 · CA12 · 401 sin sesión y 403 con el email sin confirmar', async ({ request, cuentas }) => {
