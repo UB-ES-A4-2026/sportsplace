@@ -4,6 +4,8 @@
 // Sin omisiones por detección de pieza (decisión de QA, #316 y #321): si falta una pieza, el caso falla.
 // Fuera de esta historia, sin caso propio: la cita de entrega (US-42 CA5 y E2E-2, US-41), las incidencias (US-42 CA2,
 // CA10 y E2E-4, US-43 y US-115), el aviso al vendedor (US-42 CA8, US-83) y cancelar un pedido cobrado (US-80 CA7, US-39).
+// #391: es el único spec de US-42. Aquí entraron los casos de us-42-cerrar-pedido.spec.js que no estaban repetidos: el
+// pedido cobrado y recibido en la bandeja, la donación que se confirma sin cobro y «Material recibido.» en el panel.
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
