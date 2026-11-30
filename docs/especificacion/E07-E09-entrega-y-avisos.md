@@ -548,7 +548,7 @@ Como responsable de un centro, quiero ver en la cabecera cuántos avisos tengo s
 *Contenido*
 - CA10. Cada aviso tiene `tipo` (lista cerrada de US-47, US-83 y US-118; en el Sprint 3, solo los de US-47 y US-83), `texto` (1-300 caracteres, ya redactado al crearse, no se recalcula), `enlace` (ruta interna que empieza por `/`), `leido` y `creado_en`. Si el recurso del enlace ya no existe, la página destino muestra su propio «no encontrado».
 - CA11. Un centro nunca recibe avisos de las acciones que hace él mismo.
-- CA12. Los avisos con más de 90 días se borran cada noche (tarea programada a las 03:00 Madrid).
+- CA12. [No entra en el Sprint 3] Los avisos con más de 90 días se borran cada noche (tarea programada a las 03:00 Madrid). Cuando entre: la tarea programada la monta DevOps y se prueba la función de borrado con un test de los 90 días (89 se queda, 91 se borra).
 
 *API*
 - CA13. `GET /api/avisos/contador` → `200 { no_leidos }`.
@@ -569,7 +569,7 @@ Como responsable de un centro, quiero ver en la cabecera cuántos avisos tengo s
 - E2E-5 (permisos). B llama `POST /api/avisos/{aviso de A}/leer` → 404; sin token → 401.
 
 **Tareas**
-- T116-1 · Base de datos: tabla `avisos`, índice, tarea de limpieza de 90 días.
+- T116-1 · Base de datos: tabla `avisos` e índice (la limpieza de 90 días, CA12, no entra en el Sprint 3).
 - T116-2 · Backend: servicio `crearAviso` y los 4 endpoints.
 - T116-3 · Frontend: campana con insignia y polling, panel, página `/avisos`.
 - T116-4 · QA: automatizar e2e con temporizadores simulados.
