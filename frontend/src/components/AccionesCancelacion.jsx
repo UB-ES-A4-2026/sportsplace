@@ -5,7 +5,7 @@ import { resultadoDelFallo } from '../pedidos/acciones.js';
 import { AVISO_CANCELADO, cuerpoDeLaCancelacion, puedeCancelar } from '../pedidos/cancelar.js';
 import DialogoCancelacion from './DialogoCancelacion.jsx';
 
-// T39-2 (US-39): botón secundario rojo «Cancelar pedido» al final de la barra de acciones de /pedidos/:id.
+// T39-2 (US-39): botón rojo «Cancelar pedido», la última acción del panel de la situación de /pedidos/:id (#411).
 // «Cancelar pedido» → diálogo con el motivo → «Cancelando…» → aviso verde «Pedido cancelado.» (CA3).
 // Solo si `pedido.acciones` incluye `cancelar` (CA1, US-108 CA9). Props, como AccionesPedidoVendedor:
 // - `onActualizado(pedido)`: el pedido que devuelve la API («Cancelado», sección «Motivo» e historial).
@@ -60,7 +60,7 @@ export default function AccionesCancelacion({ pedido, onActualizado, onAviso, on
   return (
     <>
       <div className="pedido-acciones-cancelar">
-        <button type="button" className="boton-secundario boton-borde-peligro" disabled={enviando} onClick={abrir}>
+        <button type="button" className="s2-boton s2-boton-peligro pedido-boton-cancelar" disabled={enviando} onClick={abrir}>
           Cancelar pedido
         </button>
       </div>
