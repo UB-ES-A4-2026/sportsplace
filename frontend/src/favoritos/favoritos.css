@@ -33,3 +33,11 @@
   :is(.boton-favorito, .boton-favorito-detalle)[data-favorito='true'] svg { animation: none; }
   .boton-favorito:active { transform: none; }
 }
+
+/* CA7: favorito no disponible (pausado, entregado o sin unidades): foto en gris, «Ya no está disponible» y sin enlace,
+   así que tampoco se levanta al pasar el ratón. */
+.tarjeta-anuncio-no-disponible { cursor: default; }
+.tarjeta-anuncio-no-disponible:hover { transform: none; box-shadow: none; }
+.tarjeta-anuncio-no-disponible .tarjeta-foto img,
+.tarjeta-anuncio-no-disponible .tarjeta-sin-foto { filter: grayscale(1); opacity: 0.6; }
+.tarjeta-ya-no-disponible { background: var(--s2-tinta-2); }
