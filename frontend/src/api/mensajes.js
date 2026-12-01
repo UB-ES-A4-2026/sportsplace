@@ -31,3 +31,20 @@ export async function enviarMensaje(id, texto, llamarApi = api) {
   });
   return mensaje;
 }
+
+// US-65 CA11: GET /api/conversaciones?rol=todas|comprador|vendedor&pagina=n → { conversaciones, pagina, total, por_pagina }.
+export async function listarConversaciones({ rol = 'todas', pagina = 1 } = {}, { signal } = {}, llamarApi = api) {
+  const consulta = new URLSearchParams({ rol, pagina: String(pagina) });
+  return llamarApi(`/conversaciones?${consulta}`, { signal });
+}
+
+// US-65 CA13: GET /api/conversaciones/no-leidas → número de conversaciones sin leer.
+export async function contarNoLeidas({ signal } = {}, llamarApi = api) {
+  const { total } = await llamarApi('/conversaciones/no-leidas', { signal });
+  return total;
+}
+
+// US-65 CA6 y CA14: POST /api/conversaciones/:id/leida → 204. Marca la conversación como leída para mi centro.
+export async function marcarLeida(id, llamarApi = api) {
+  await llamarApi(`/conversaciones/${encodeURIComponent(id)}/leida`, { method: 'POST' });
+}
