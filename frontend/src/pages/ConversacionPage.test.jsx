@@ -4,12 +4,12 @@ import '../../pruebas/dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 
-const api = { obtener: null, leidas: [], marcar: null };
+const api = { obtener: null, leidas: [], marcar: null, enviar: null };
 
 mock.module(new URL('../api/mensajes.js', import.meta.url).href, {
   namedExports: {
     obtenerConversacion: (id, opciones) => api.obtener(id, opciones),
-    enviarMensaje: async () => ({ id: 'm9', texto: 'Hola', es_mio: true, creado_en: '2026-12-01T10:00:00Z' }),
+    enviarMensaje: (id, texto) => api.enviar(id, texto),
     marcarLeida: (id) => {
       api.leidas.push(id);
       return api.marcar();
@@ -58,6 +58,7 @@ beforeEach(() => {
   api.obtener = async () => datos();
   api.leidas = [];
   api.marcar = async () => {};
+  api.enviar = async (id, texto) => ({ id: 'm9', texto, es_mio: true, creado_en: '2026-12-01T10:00:00Z' });
 });
 afterEach(cleanup);
 
@@ -147,5 +148,79 @@ describe('ConversacionPage · marcar leída al abrir (US-65 CA6)', () => {
       window.clearInterval = original.clearInterval;
       delete document.visibilityState;
     }
+  });
+});
+
+// Lo que ya hacía la pantalla (US-28): se comprueba que sigue igual con «← Mensajes» y la marca de leída.
+describe('ConversacionPage · hilo, envío y avisos (US-28)', () => {
+  test('si falla la carga: «No se ha podido cargar. » y «Reintentar» vuelve a pedirla', async () => {
+    let intentos = 0;
+    api.obtener = async () => {
+      intentos += 1;
+      if (intentos === 1) throw Object.assign(new Error('caída'), { status: 503 });
+      return datos();
+    };
+    pintar();
+    assert.equal((await screen.findByRole('alert')).textContent, 'No se ha podido cargar. ');
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('¿Siguen disponibles?');
+    assert.equal(intentos, 2);
+  });
+
+  test('enviar añade el mensaje al final y vacía el cuadro; si falla, aviso rojo y el texto se queda', async () => {
+    pintar();
+    await screen.findByText('¿Siguen disponibles?');
+    const cuadro = screen.getByRole('textbox', { name: 'Escribe tu mensaje…' });
+
+    fireEvent.change(cuadro, { target: { value: '  Sí, todos.  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Sí, todos.');
+    assert.equal(cuadro.value, '');
+
+    api.enviar = async () => { throw Object.assign(new Error('no'), { code: 'ANUNCIO_NO_DISPONIBLE' }); };
+    fireEvent.change(cuadro, { target: { value: 'Otro' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    assert.equal((await screen.findByRole('alert')).textContent.includes('Este anuncio ya no está disponible.'), true);
+    assert.equal(cuadro.value, 'Otro');
+  });
+
+  test('«Ver mensajes anteriores» añade los anteriores arriba; si falla, aviso rojo', async () => {
+    api.obtener = async (id, opciones) => (opciones?.antes
+      ? { ...datos([{ id: 'm0', texto: 'Hola, buenos días.', es_mio: true, creado_en: '2026-11-30T09:00:00Z' }]), hay_anteriores: false }
+      : { ...datos(), hay_anteriores: true });
+    pintar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver mensajes anteriores' }));
+    await screen.findByText('Hola, buenos días.');
+    assert.equal(screen.queryByRole('button', { name: 'Ver mensajes anteriores' }), null);
+    const textos = screen.getAllByRole('listitem').map((elemento) => elemento.querySelector('.mensaje-texto').textContent);
+    assert.deepEqual(textos, ['Hola, buenos días.', '¿Siguen disponibles?']);
+  });
+
+  test('si fallan los anteriores, aviso rojo y el hilo sigue igual', async () => {
+    api.obtener = async (id, opciones) => {
+      if (opciones?.antes) throw new Error('caída');
+      return { ...datos(), hay_anteriores: true };
+    };
+    pintar();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver mensajes anteriores' }));
+    assert.equal((await screen.findByRole('alert')).textContent.includes('No se ha podido completar la acción.'), true);
+    assert.ok(screen.getByText('¿Siguen disponibles?'));
+  });
+
+  test('«Mensaje enviado.» al llegar de /mensajes/nueva; con el anuncio pausado, la banda; sin el otro centro, no se escribe', async () => {
+    api.obtener = async () => {
+      const respuesta = datos();
+      respuesta.conversacion.anuncio.estado = 'pausado';
+      respuesta.conversacion.puede_escribir = false;
+      respuesta.conversacion.soy = 'comprador';
+      return respuesta;
+    };
+    pintar({ aviso: { tipo: 'exito', texto: 'Mensaje enviado.' }, bandeja: '?rol=comprador' });
+    await screen.findByText('Mensaje enviado.');
+    assert.ok(await screen.findByText('Este anuncio ya no está disponible en el catálogo.'));
+    assert.ok(screen.getByText('Este centro ya no está en Sportsplace. No puedes enviar más mensajes.'));
+    assert.equal(screen.queryByRole('textbox'), null);
+    // El aviso se quita del historial, pero «← Mensajes» sigue sabiendo a qué pestaña volver.
+    await waitFor(() => assert.equal(volver().getAttribute('href'), '/mensajes?rol=comprador'));
   });
 });
