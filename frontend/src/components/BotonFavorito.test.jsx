@@ -1,22 +1,19 @@
-// US-25 (T25-2): corazón de favorito. Testing Library sobre jsdom, con la API de favoritos simulada.
+// US-25 (T25-2): corazón de favorito. Testing Library sobre jsdom, con `fetch` simulado.
 import '../../pruebas/dom.js';
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, mock, test } from 'node:test';
+import { afterEach, beforeEach, describe, test } from 'node:test';
 
 const api = { llamadas: [], fallo: null, pendiente: null };
 
-async function responder(metodo, id) {
-  api.llamadas.push([metodo, id]);
+// La API de favoritos, simulada con `fetch`: así pasan de verdad por api/anuncios.js y api/cliente.js.
+// `fallo`: 'red' (sin conexión) o el código de error que devuelve la API.
+globalThis.fetch = async (url, { method }) => {
+  api.llamadas.push([method, url.replace('/api/favoritos/', '')]);
   if (api.pendiente) await api.pendiente;
-  if (api.fallo) throw api.fallo;
-}
-
-mock.module(new URL('../api/anuncios.js', import.meta.url).href, {
-  namedExports: {
-    guardarFavorito: (id) => responder('PUT', id),
-    quitarFavorito: (id) => responder('DELETE', id),
-  },
-});
+  if (api.fallo === 'red') throw new TypeError('Failed to fetch');
+  if (api.fallo) return Response.json({ error: { code: api.fallo, message: 'Error' } }, { status: 409 });
+  return new Response(null, { status: 204 });
+};
 
 const { act, cleanup, fireEvent, render, screen } = await import('@testing-library/react');
 const { default: BotonFavorito } = await import('./BotonFavorito.jsx');
@@ -83,7 +80,7 @@ describe('BotonFavorito · tarjeta', () => {
   });
 
   test('CA2: si la API falla, vuelve a vacío y avisa en rojo; no avisa del cambio', async () => {
-    api.fallo = Object.assign(new Error('red'), { code: 'SIN_CONEXION' });
+    api.fallo = 'red';
     const avisos = [];
     const cambios = [];
     render(<BotonFavorito anuncioId="a-1" esFavorito={false} onAviso={(a) => avisos.push(a)} onCambiado={(v) => cambios.push(v)} />);
@@ -96,7 +93,7 @@ describe('BotonFavorito · tarjeta', () => {
   });
 
   test('CA11: con 500 favoritos, el aviso del límite', async () => {
-    api.fallo = Object.assign(new Error('límite'), { code: 'LIMITE_FAVORITOS' });
+    api.fallo = 'LIMITE_FAVORITOS';
     const avisos = [];
     render(<BotonFavorito anuncioId="a-1" esFavorito={false} onAviso={(a) => avisos.push(a)} />);
 
@@ -108,7 +105,7 @@ describe('BotonFavorito · tarjeta', () => {
   test('funciona sin onAviso ni onCambiado', async () => {
     render(<BotonFavorito anuncioId="a-1" esFavorito={false} />);
     await pulsar('Guardar en favoritos');
-    api.fallo = new Error('x');
+    api.fallo = 'red';
     await pulsar('Quitar de favoritos');
     assert.ok(screen.getByRole('button', { name: 'Quitar de favoritos' }));
   });

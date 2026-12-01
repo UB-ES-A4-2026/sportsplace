@@ -1,7 +1,7 @@
-// US-25 (T25-2): pantalla /favoritos. Testing Library sobre jsdom, con la API de favoritos simulada.
+// US-25 (T25-2): pantalla /favoritos. Testing Library sobre jsdom, con `fetch` simulado.
 import '../../pruebas/dom.js';
 import assert from 'node:assert/strict';
-import { afterEach, beforeEach, describe, mock, test } from 'node:test';
+import { afterEach, beforeEach, describe, test } from 'node:test';
 
 const api = { paginas: {}, fallo: null, pedidas: [], quitados: [], falloQuitar: null };
 
@@ -28,21 +28,20 @@ function pagina(anuncios, { pagina: numero = 1, total = anuncios.length, totalPa
   return { anuncios, pagina: numero, por_pagina: 20, total, total_paginas: totalPaginas ?? Math.ceil(total / 20) };
 }
 
-mock.module(new URL('../api/anuncios.js', import.meta.url).href, {
-  namedExports: {
-    listarFavoritos: async (numero) => {
-      api.pedidas.push(numero);
-      if (api.fallo) throw api.fallo;
-      const datos = api.paginas[numero] ?? pagina([], { pagina: numero, total: 0 });
-      return typeof datos === 'function' ? datos() : datos;
-    },
-    guardarFavorito: async () => {},
-    quitarFavorito: async (id) => {
-      if (api.falloQuitar) throw api.falloQuitar;
-      api.quitados.push(id);
-    },
-  },
-});
+// La API, simulada con `fetch`: GET /api/favoritos[?pagina=N] devuelve `api.paginas[N]` (un objeto o una función que
+// lo devuelve) y DELETE /api/favoritos/:id responde 204, o falla sin conexión con `falloQuitar`.
+globalThis.fetch = async (url, { method }) => {
+  if (method === 'DELETE') {
+    if (api.falloQuitar) throw new TypeError('Failed to fetch');
+    api.quitados.push(url.replace('/api/favoritos/', ''));
+    return new Response(null, { status: 204 });
+  }
+  const numero = Number(new URL(url, 'http://localhost').searchParams.get('pagina') ?? 1);
+  api.pedidas.push(numero);
+  if (api.fallo) throw new TypeError('Failed to fetch');
+  const datos = api.paginas[numero] ?? pagina([], { pagina: numero, total: 0 });
+  return Response.json(typeof datos === 'function' ? await datos() : datos);
+};
 
 const { act, cleanup, fireEvent, render, screen, within } = await import('@testing-library/react');
 const { MemoryRouter, Route, Routes, useLocation } = await import('react-router');
@@ -143,7 +142,7 @@ describe('/favoritos · quitar (CA1 y CA12)', () => {
 
   test('si la API falla al quitar, la tarjeta se queda, el corazón vuelve a lleno y sale el aviso rojo', async () => {
     api.paginas[1] = pagina([anuncio('a-1')]);
-    api.falloQuitar = new Error('red');
+    api.falloQuitar = true;
     await pintar();
 
     await act(async () => {
@@ -185,7 +184,7 @@ describe('/favoritos · vacío, error y paginación', () => {
   });
 
   test('con la API caída: «No se ha podido cargar. » y «Reintentar» vuelve a pedirla', async () => {
-    api.fallo = new Error('red');
+    api.fallo = true;
     await pintar();
     assert.equal(screen.getByRole('alert').textContent, 'No se ha podido cargar. ');
 

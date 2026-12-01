@@ -1,16 +1,15 @@
-// US-25 (T25-2): corazón en la tarjeta del catálogo. Testing Library sobre jsdom, con la API de favoritos simulada.
+// US-25 (T25-2): corazón en la tarjeta del catálogo. Testing Library sobre jsdom, con `fetch` simulado.
 import '../../pruebas/dom.js';
 import assert from 'node:assert/strict';
-import { afterEach, describe, mock, test } from 'node:test';
+import { afterEach, describe, test } from 'node:test';
 
 const llamadas = [];
 
-mock.module(new URL('../api/anuncios.js', import.meta.url).href, {
-  namedExports: {
-    guardarFavorito: async (id) => { llamadas.push(['PUT', id]); },
-    quitarFavorito: async (id) => { llamadas.push(['DELETE', id]); },
-  },
-});
+// La API de favoritos, simulada con `fetch`.
+globalThis.fetch = async (url, { method }) => {
+  llamadas.push([method, url.replace('/api/favoritos/', '')]);
+  return new Response(null, { status: 204 });
+};
 
 const { act, cleanup, fireEvent, render, screen } = await import('@testing-library/react');
 const { MemoryRouter, Route, Routes } = await import('react-router');
