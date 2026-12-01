@@ -43,7 +43,11 @@
 .tarjeta-ya-no-disponible { background: var(--s2-tinta-2); }
 
 /* /favoritos · «Mis favoritos»: título con el corazón y, debajo, «N anuncios guardados» y la rejilla del catálogo. */
-.pagina-favoritos { display: grid; gap: 20px; }
+/* Dos clases, como en catalogo.css: styles.css se carga después y `.pagina` (780 px) ganaría. */
+.pagina.pagina-favoritos { display: grid; gap: 20px; width: 100%; max-width: none; color: var(--s2-tinta); }
+.pagina-favoritos button { margin-top: 0; }
+.pagina-favoritos a.s2-boton { color: #fff; text-decoration: none; }
+.pagina-favoritos .catalogo-cargando { margin: 0; }
 .favoritos-cabecera { display: flex; align-items: center; gap: 12px; scroll-margin-top: calc(var(--cabecera-alto, 83px) + 12px); }
 .favoritos-cabecera h1 { margin: 0; }
 .favoritos-icono {
