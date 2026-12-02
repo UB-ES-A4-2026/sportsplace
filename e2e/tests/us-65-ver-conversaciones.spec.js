@@ -154,11 +154,15 @@ test('US-65 · E2E-1 · camino feliz: contador, orden, negrita y leída al abrir
   expect(await enNegrita(page, A2.titulo, centros.otro.nombre)).toBe(false);
 
   // 4) CA2 y CA6: la fila abre C1 y la marca como leída para el vendedor; al volver, la burbuja ha desaparecido.
-  const antes = Date.now();
+  // Se espera la respuesta del POST de la pantalla: la marca anterior (paso 1) no vale como prueba de CA6.
+  const previa = (await leidaHasta(c1, 'vendedor')).getTime();
+  const leida = page.waitForResponse((respuesta) => respuesta.request().method() === 'POST'
+    && respuesta.url().endsWith(`/api/conversaciones/${c1}/leida`));
   await fila(page, A1.titulo).click({ position: { x: 5, y: 5 } });
   await expect(page).toHaveURL(new RegExp(`/mensajes/${c1}$`));
+  expect((await leida).status()).toBe(204);
   await expect(page.getByText(nuevo, { exact: true })).toBeVisible();
-  await expect.poll(async () => (await leidaHasta(c1, 'vendedor'))?.getTime() ?? 0).toBeGreaterThanOrEqual(antes - 5_000);
+  expect((await leidaHasta(c1, 'vendedor')).getTime()).toBeGreaterThan(previa);
   await page.getByRole('link', { name: '← Mensajes' }).click();
   await expect(page).toHaveURL(/\/mensajes$/);
   await expect(enlace).toHaveText(/^\s*Mensajes\s*$/);
