@@ -48,16 +48,20 @@ test.beforeEach(async () => {
   await db.query('DELETE FROM public.favoritos WHERE centro_id = ANY($1::uuid[])', [[centros.a.id, centros.b.id]]);
 });
 
+// Cada caso retira sus anuncios al acabar. Todos se llaman igual (BALONES.titulo) y la tarjeta se busca por el título:
+// si se quedaran activos hasta el final, en E2E-5 habría cinco tarjetas iguales en el catálogo (hallazgo del 2/12).
+test.afterEach(async () => {
+  if (creados.length === 0) return;
+  await db.query(
+    "UPDATE public.anuncios SET estado = 'retirado', retirado_en = now(), entregado_en = NULL WHERE id = ANY($1::uuid[])",
+    [creados.splice(0)],
+  );
+});
+
 test.afterAll(async () => {
   if (!db) return;
   if (centros) {
     await db.query('DELETE FROM public.favoritos WHERE centro_id = ANY($1::uuid[])', [[centros.a.id, centros.b.id]]);
-  }
-  if (creados.length > 0) {
-    await db.query(
-      "UPDATE public.anuncios SET estado = 'retirado', retirado_en = now(), entregado_en = NULL WHERE id = ANY($1::uuid[])",
-      [creados],
-    );
   }
   await db.close();
 });
