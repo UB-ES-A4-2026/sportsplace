@@ -12,6 +12,7 @@ import EntrarPage from './pages/EntrarPage.jsx';
 import MisAnunciosPage from './pages/MisAnunciosPage.jsx';
 import InicioPage from './pages/InicioPage.jsx';
 import MensajeNuevoPage from './pages/MensajeNuevoPage.jsx';
+import MensajesPage from './pages/MensajesPage.jsx';
 import NoEncontradaPage from './pages/NoEncontradaPage.jsx';
 import PedidoPage from './pages/PedidoPage.jsx';
 import PedirPage from './pages/PedirPage.jsx';
@@ -49,6 +50,7 @@ export default function App() {
           {/* US-32 CA4: privada; sin sesión lleva a /entrar y, al entrar, vuelve aquí. */}
           <Route path="anuncios/:id/pedir" element={<PedirPage />} />
           <Route path="pedidos/:id" element={<PedidoPage />} />
+          <Route path="mensajes" element={<MensajesPage />} />
           <Route path="mensajes/nueva" element={<MensajeNuevoPage />} />
           <Route path="mensajes/:id" element={<ConversacionPage />} />
           <Route path="centros/:id" element={<CentroPage />} />

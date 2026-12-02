@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleAlert, History } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { enviarMensaje, obtenerConversacion } from '../api/mensajes.js';
+import { enviarMensaje, marcarLeida, obtenerConversacion } from '../api/mensajes.js';
 import Aviso from '../components/Aviso.jsx';
+import { EVENTO_LEIDA, rutaDeVuelta, TEXTOS as TEXTOS_BANDEJA } from '../mensajes/bandeja.js';
 import CabeceraAnuncioMensajes from '../components/CabeceraAnuncioMensajes.jsx';
 import CuadroMensaje from '../components/CuadroMensaje.jsx';
 import {
@@ -37,6 +38,16 @@ export default function ConversacionPage() {
   const final = useRef(null);
   const bajarAlFinal = useRef(true);
   const clave = `${id}#${intento}`;
+  // US-65 CA2: «← Mensajes» vuelve a la bandeja con la pestaña y la página de las que venía (`state.bandeja`).
+  const vuelta = rutaDeVuelta(location.state?.bandeja);
+
+  // US-65 CA6: al abrir la conversación (y al llegar mensajes nuevos) queda leída para mi centro; la cabecera vuelve
+  // a contar las no leídas. Si falla, no se avisa: la conversación se puede leer igual.
+  const marcarComoLeida = useCallback(() => {
+    marcarLeida(id)
+      .then(() => window.dispatchEvent(new window.Event(EVENTO_LEIDA)))
+      .catch(() => {});
+  }, [id]);
 
   useEffect(() => {
     const control = new AbortController();
@@ -44,20 +55,24 @@ export default function ConversacionPage() {
       .then((datos) => {
         bajarAlFinal.current = true;
         setResultado({ clave, conversacion: datos.conversacion, hilo: datos.mensajes, hayAnteriores: datos.hay_anteriores });
+        marcarComoLeida();
       })
       .catch((fallo) => {
         if (fallo?.name === 'AbortError') return;
         setResultado({ clave, noExiste: fallo?.status === 404, error: fallo?.status !== 404 });
       });
     return () => control.abort();
-  }, [id, clave]);
+  }, [id, clave, marcarComoLeida]);
 
   const actual = resultado?.clave === clave ? resultado : null;
   const hilo = actual?.hilo;
 
   // El aviso se muestra una vez: se quita del historial para que no vuelva a salir al recargar.
   useEffect(() => {
-    if (location.state?.aviso) navigate(location.pathname + location.search, { replace: true, state: null });
+    if (location.state?.aviso) {
+      const bandeja = location.state.bandeja;
+      navigate(location.pathname + location.search, { replace: true, state: bandeja ? { bandeja } : null });
+    }
   }, [location.pathname, location.search, location.state, navigate]);
 
   // Último mensaje para el sondeo, y la vista baja al final tras cargar, enviar o recibir.
@@ -78,7 +93,10 @@ export default function ConversacionPage() {
       if (document.visibilityState !== 'visible') return;
       obtenerConversacion(id, { despues: ultimo.current ?? undefined, signal: control.signal })
         .then((datos) => {
-          if (datos.mensajes.length > 0) bajarAlFinal.current = true;
+          if (datos.mensajes.length > 0) {
+            bajarAlFinal.current = true;
+            marcarComoLeida();
+          }
           setResultado((anterior) => (anterior?.clave === clave ? {
             ...anterior, conversacion: datos.conversacion, hilo: conMensajesNuevos(anterior.hilo, datos.mensajes),
           } : anterior));
@@ -89,7 +107,7 @@ export default function ConversacionPage() {
       window.clearInterval(temporizador);
       control.abort();
     };
-  }, [cargado, id, clave]);
+  }, [cargado, id, clave, marcarComoLeida]);
 
   // CA22: «Ver mensajes anteriores» trae los 50 anteriores al primero del hilo.
   async function verAnteriores() {
@@ -125,7 +143,10 @@ export default function ConversacionPage() {
   if (actual?.noExiste) {
     return (
       <section className="pagina pagina-mensajes" aria-labelledby="titulo-pagina">
-        <h1 id="titulo-pagina" className="mensajes-titulo">{TEXTOS.noExiste}</h1>
+        <div className="mensajes-encabezado">
+          <Link to={vuelta} className="enlace-volver">{TEXTOS_BANDEJA.volver}</Link>
+          <h1 id="titulo-pagina" className="mensajes-titulo">{TEXTOS.noExiste}</h1>
+        </div>
       </section>
     );
   }
@@ -140,8 +161,12 @@ export default function ConversacionPage() {
       <Aviso aviso={aviso} onCerrar={cerrarAviso} />
       <section className="pagina pagina-mensajes pagina-conversacion" aria-labelledby="titulo-pagina"
         aria-busy={!actual || undefined}>
-        {/* Pantalla «Conversación»: el título se ve desde el primer momento, también mientras carga. */}
-        <h1 id="titulo-pagina" className="mensajes-titulo">{TEXTOS.conversacion}</h1>
+        {/* Pantalla «Conversación»: el título se ve desde el primer momento, también mientras carga. US-65 CA2: a su
+            izquierda, «← Mensajes» (como «← Volver al anuncio» en «Nueva conversación»). */}
+        <div className="mensajes-encabezado">
+          <Link to={vuelta} className="enlace-volver">{TEXTOS_BANDEJA.volver}</Link>
+          <h1 id="titulo-pagina" className="mensajes-titulo">{TEXTOS.conversacion}</h1>
+        </div>
 
         {!actual && <p className="intro-text" role="status">{TEXTOS.cargando}</p>}
         {actual?.error && (
