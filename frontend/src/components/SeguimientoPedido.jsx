@@ -1,6 +1,7 @@
 import { Check, Clock, X } from 'lucide-react';
 import { datosDelOtroCentro, fraseDeSituacion } from '../pedidos/detalle.js';
 import { contactoEnElPanel, pasosDelSeguimiento, puedeRecibir, TEXTOS_VISTA } from '../pedidos/vistas.js';
+import AccionesCancelacion from './AccionesCancelacion.jsx';
 import AccionesCierrePedido from './AccionesCierrePedido.jsx';
 import ContactoPedido from './ContactoPedido.jsx';
 import SeccionMotivo from './SeccionMotivo.jsx';
@@ -10,7 +11,8 @@ const ICONOS = { hecho: Check, espera: Clock, mal: X };
 // Vista del comprador de /pedidos/:id: el panel de arriba a la izquierda es el seguimiento en 3 pasos (Pedido enviado →
 // Respuesta del vendedor → Material recibido), con círculos y una barra verde, y debajo la frase de CA5 con lo que toca
 // según el estado, como en el panel del vendedor: el email y el teléfono del vendedor a la derecha de la frase (US-108
-// CA7) y «He recibido el material» (US-42), o el motivo y «Buscar material parecido» (US-79).
+// CA7) y «He recibido el material» (US-42), o el motivo y «Buscar material parecido» (US-79). «Cancelar pedido» (US-39)
+// es la última acción, en pendiente y en aceptado (#411).
 // Los pasos son un <ol> con aria-current="step" en el actual; el estado de cada paso («hecho», «en espera»…) solo lo
 // oye el lector de pantalla, dentro del mismo texto del paso (así ningún texto de la pantalla sale dos veces).
 export default function SeguimientoPedido({ pedido, acciones }) {
@@ -47,6 +49,7 @@ export default function SeguimientoPedido({ pedido, acciones }) {
             <AccionesCierrePedido pedido={pedido} solo="recibir" {...acciones} />
           </div>
         )}
+        <AccionesCancelacion pedido={pedido} {...acciones} />
         <SeccionMotivo pedido={pedido} />
       </div>
     </section>
