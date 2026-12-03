@@ -496,14 +496,22 @@ test.describe('US-116 · Veo mis avisos en la campana y en la página de avisos'
     const pagina2 = await (await lista(request, token, '?pagina=2&limite=3')).json();
     expect(pagina2).toMatchObject({ pagina: 2, total: 4 });
     expect(pagina2.avisos).toHaveLength(1);
+    // Una página después de la última sale vacía, no da error.
+    expect(await (await lista(request, token, '?pagina=3&limite=3')).json()).toMatchObject({ avisos: [], pagina: 3, total: 4 });
 
     expect((await lista(request, token, '?limite=50')).status()).toBe(200);
-    for (const query of ['?limite=51', '?limite=0', '?pagina=0']) {
-      await errorDe(await lista(request, token, query), 400, 'DATOS_INVALIDOS');
+    for (const [query, campo, mensaje] of [
+      ['?limite=51', 'limite', 'Debe ser un número entre 1 y 50.'],
+      ['?limite=0', 'limite', 'Debe ser un número entre 1 y 50.'],
+      ['?pagina=0', 'pagina', 'Debe ser un número entero mayor que 0.'],
+      ['?solo_no_leidos=si', 'solo_no_leidos', 'Debe ser true o false.'],
+    ]) {
+      const error = await errorDe(await lista(request, token, query), 400, 'DATOS_INVALIDOS');
+      expect(error.details, query).toMatchObject({ [campo]: mensaje });
     }
   });
 
-  test('CA15 · leer es idempotente y no cambia leido_en; inexistente y de otro centro, 404', async ({ request, cuentas }) => {
+  test('CA15 · leer es idempotente y no cambia leido_en; inexistente, no UUID y de otro centro, 404', async ({ request, cuentas }) => {
     const token = await tokenDe(request, cuentas.centroB, cuentas.password);
     const [mio] = await insertarAvisos(centros.b, 1);
 
@@ -518,9 +526,12 @@ test.describe('US-116 · Veo mis avisos en la campana y en la página de avisos'
     expect(segunda.status()).toBe(200);
     expect((await avisoEnBD(mio.id)).leido_en).toEqual(leidoEn);
 
-    await errorDe(await leer(request, token, INEXISTENTE), 404, 'NO_ENCONTRADO');
+    const inexistente = await errorDe(await leer(request, token, INEXISTENTE), 404, 'NO_ENCONTRADO');
+    expect(inexistente.message).toBe('Aviso no encontrado.');
+    await errorDe(await leer(request, token, 'no-es-un-uuid'), 404, 'NO_ENCONTRADO');
     const [deA] = await insertarAvisos(centros.a, 1);
     await errorDe(await leer(request, token, deA.id), 404, 'NO_ENCONTRADO');
+    expect((await avisoEnBD(deA.id)).leido_en).toBeNull();
   });
 
   test('CA9 y CA16 · leer-todos marca solo los suyos y solo los creados hasta la petición', async ({ request, cuentas }) => {
