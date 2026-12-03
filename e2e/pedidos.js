@@ -181,6 +181,11 @@ export async function hayPantallaPedido(page, pedidoId) {
     .waitFor({ timeout: 5_000 }).then(() => true, () => false);
 }
 
+// #388: el estado del pedido se comprueba en su etiqueta de la cabecera, no en cualquier texto de la pantalla.
+export function estadoDelPedido(page) {
+  return page.getByRole('main').locator('.pedido-estado .pedido-etiqueta-estado');
+}
+
 // T32-5: tras «Enviar pedido», la web lleva a `/pedidos/:id`. Sin esa pantalla en la rama, el aviso verde y el
 // detalle no se pueden comprobar y el caso se omite (sin salir de la página, que el aviso viaja en el estado).
 export async function estaEnPantallaPedido(page) {

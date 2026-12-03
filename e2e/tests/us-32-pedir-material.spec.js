@@ -7,9 +7,10 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, campoMensaje, campoUnidades, columnasDe, contarEnvios,
-  cambiarDeCuenta, cuerpoPedido, datosCentro, estaEnPantallaPedido, hayBotonPedir, hayFormularioPedir, hayPostPedidos, hayTablaPedidos, idDeUrl,
-  insertarAnuncio, insertarPedido, pedidosDe, postPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, cambiarDeCuenta, campoMensaje, campoUnidades, columnasDe,
+  contarEnvios, cuerpoPedido, datosCentro, estadoDelPedido, estaEnPantallaPedido, hayBotonPedir, hayFormularioPedir,
+  hayPostPedidos, hayTablaPedidos, idDeUrl, insertarAnuncio, insertarPedido, pedidosDe, postPedido, retirarAnuncios,
+  tokenDe,
 } from '../pedidos.js';
 
 const NO_DISPONIBLE_PEDIDOS = 'Este anuncio no está disponible para pedidos.';
@@ -93,7 +94,7 @@ test('US-32 · E2E-1 · venta, camino feliz', async ({ page, request, cuentas })
   await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
   expect(await estaEnPantallaPedido(page), 'pantalla /pedidos/:id (T32-5)').toBe(true);
   await expect(page.getByText(ENVIADO)).toBeVisible();
-  await expect(main.getByText('Pendiente', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Pendiente');
 
   const [pedido] = await pedidosDe(db, a1);
   expect(pedido).toMatchObject({
