@@ -6,6 +6,8 @@ import { authRouter } from './routes/auth.js';
 import { catalogoRouter } from './routes/catalogo.js';
 import { centrosRouter } from './routes/centros.js';
 import { conversacionesRouter } from './routes/conversaciones.js';
+import { conversacionesAnuncioRouter } from './routes/conversaciones-anuncio.js';
+import { favoritosRouter } from './routes/favoritos.js';
 import { healthRouter } from './routes/health.js';
 import { pedidosRouter } from './routes/pedidos.js';
 import { staticWeb } from './static-web.js';
@@ -17,8 +19,8 @@ import { marcarEnterosConDecimales } from './validation/anuncios.js';
 // `conversaciones`, el repositorio de conversaciones y mensajes (US-28).
 // Cualquiera puede ser null si falta su configuración.
 export function createApp({
-  auth = null, centros = null, anuncios = null, pedidos = null, fotos = null, conversaciones = null, webRoot = null,
-  renderGitCommit = null,
+  auth = null, centros = null, anuncios = null, pedidos = null, fotos = null, conversaciones = null,
+  conversacionesAnuncio = null, webRoot = null, renderGitCommit = null,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -26,6 +28,7 @@ export function createApp({
   app.set('centros', centros);
   app.set('anuncios', anuncios);
   app.set('pedidos', pedidos);
+  app.set('conversacionesAnuncio', conversacionesAnuncio);
   app.set('fotos', fotos);
   app.set('conversaciones', conversaciones);
 
@@ -37,11 +40,13 @@ export function createApp({
 
   app.use(healthRouter({ commit: renderGitCommit }));
   app.use('/api/auth', authRouter());
+  app.use(conversacionesAnuncioRouter());
   app.use('/api/anuncios', anunciosRouter());
   app.use('/api/catalogo', catalogoRouter());
   app.use('/api/centros', centrosRouter());
   app.use('/api/pedidos', pedidosRouter());
   app.use('/api/conversaciones', conversacionesRouter());
+  app.use('/api/favoritos', favoritosRouter());
 
   if (webRoot !== null) app.use(staticWeb(webRoot));
 

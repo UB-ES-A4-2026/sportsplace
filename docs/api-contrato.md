@@ -155,6 +155,9 @@ la revisión del esquema y la coordinación establecidas en el README.
 | `POST /api/auth/logout` | US-67 | Sí | Alex |
 | `POST /api/anuncios` | US-12, US-13, US-14 | Sí (email confirmado) | Anass |
 | `GET /api/anuncios/mios` | US-18 | Sí (email confirmado) | Alex |
+| `GET /api/mis-anuncios` | US-18, US-77 | Sí (email confirmado) | Carlos |
+| `GET /api/anuncios/:id/conversaciones` | US-77 | Sí (email confirmado) | Carlos |
+| `POST /api/conversaciones/:id/leida` | US-77 | Sí (email confirmado) | Carlos |
 | `GET /api/catalogo` | US-96, US-21, US-22, US-73 y US-74 | Sí (email confirmado) | Marta y Carlos |
 | `GET /api/anuncios/:id` | US-12 | Sí (email confirmado) | Anass |
 | `PATCH /api/anuncios/:id` | US-15, US-14 | Sí (email confirmado) | Alex |
@@ -173,12 +176,39 @@ la revisión del esquema y la coordinación establecidas en el README.
 | `GET /api/pedidos/:id` | US-108 y US-40 (US-32) | Sí (email confirmado) | Alex y Carlos |
 | `POST /api/pedidos/:id/marcar-pagado` | US-80 (US-42) | Sí (email confirmado) | Alex |
 | `POST /api/pedidos/:id/recibir` | US-42 | Sí (email confirmado) | Alex |
+| `POST /api/pedidos/:id/cancelar` | US-39 | Sí (email confirmado) | Marta |
 | `POST /api/pedidos/:id/aceptar` | US-33, US-34 | Sí (email confirmado) | Carlos |
 | `POST /api/pedidos/:id/rechazar` | US-79 | Sí (email confirmado) | Carlos |
 | `GET /api/anuncios/:id/conversacion` | US-28 | Sí (email confirmado) | Alex |
 | `POST /api/conversaciones` | US-28 | Sí (email confirmado) | Alex |
 | `GET /api/conversaciones/:id` | US-28 | Sí (email confirmado) | Alex |
 | `POST /api/conversaciones/:id/mensajes` | US-28, US-77 | Sí (email confirmado) | Alex |
+
+### Lectura y listado de conversaciones (T77-1)
+
+Las tres rutas usan la sesión y el email confirmado del centro.
+
+- `GET /api/anuncios/:id/conversaciones` devuelve `{ "conversaciones": [...] }`
+  para el propietario del anuncio. Incluye anuncios pausados, entregados y
+  retirados. Un ID inválido, inexistente o ajeno responde `404 NO_ENCONTRADO`.
+- Cada conversación incluye `id`, `otro_centro` (`id`, `nombre`, `eliminado`),
+  `ultimo_mensaje` (`texto_resumen`, `es_mio`, `creado_en`) y `sin_leer`.
+  Se sirven hasta 200 conversaciones por fecha del último mensaje descendente,
+  con el ID como desempate. El resumen usa 80 caracteres Unicode y añade `…`
+  cuando se supera ese límite.
+- `sin_leer` depende de los mensajes del otro centro posteriores a la última
+  lectura. Un mensaje propio posterior no oculta los mensajes ajenos sin leer.
+- `POST /api/conversaciones/:id/leida` responde `204` y actualiza únicamente la
+  marca del centro que consulta. La marca es monotónica. Un centro ajeno recibe
+  `404 NO_ENCONTRADO`.
+- `GET /api/mis-anuncios` es un alias del listado existente
+  `GET /api/anuncios/mios`. Ambos conservan paginación y añaden
+  `num_conversaciones` y `conversaciones_sin_leer` a cada anuncio.
+- Los errores de sesión, método y conexión usan el formato común.
+
+US-11 aportará el estado de eliminación del centro. US-30 aportará la tabla de
+ofertas y el importe para su resumen. La base actual devuelve centros activos
+y el resumen genérico `Oferta` cuando el mensaje todavía carece de esos datos.
 
 ### `GET /api/health`
 
@@ -618,7 +648,7 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Catálogo de anuncios de **ot
 - Solo anuncios `activo` o `reservado` con `unidades_disponibles` > 0 y de centros distintos al de la sesión (CA4, CA24). Los `reservado` van en su sitio del orden; la web les pone «Reservado» (CA6).
 - Orden: `publicado_en` descendente y, a igual fecha, `id` ascendente, estable entre páginas (CA5). Lo sirve el índice `anuncios_catalogo_estado_publicado` sobre `anuncios(estado, publicado_en DESC, id)` (CA22).
 - `total` cuenta todos los anuncios que cumplen la consulta y `total_paginas` = ⌈`total` / 20⌉ (CA11). Con 0 anuncios, `total: 0` y `total_paginas: 0` (CA19). Una `pagina` mayor que `total_paginas` responde `200` con `anuncios: []` y el `total` real (CA18); la web corrige la URL a la última página (CA10).
-- `foto_principal_url` es la URL pública de la foto con `es_principal` o `null` si no hay fotos (CA20). `distancia_km` lo rellenará US-23 y `es_favorito`, US-25: hasta entonces van a `null` y `false`.
+- `foto_principal_url` es la URL pública de la foto con `es_principal` o `null` si no hay fotos (CA20). `distancia_km` lo rellenará US-23: hasta entonces va a `null`. `es_favorito` es `true` si el anuncio está en los favoritos del centro de la sesión (US-25 CA16).
 - Nunca incluye la descripción completa ni el email, el teléfono o la dirección del centro (CA21).
 - `400 DATOS_INVALIDOS`, `message` «Revisa los campos marcados.»: `details.pagina` «La página debe ser un número entero entre 1 y 10000.» (`0`, `10001`, `abc`, `2.5`, `-1` o el parámetro repetido) (CA17).
 - Con los filtros, el mismo `400` con un campo por parámetro inválido (el parámetro repetido también lo es): `details.categoria` «Categoría no válida.», `details.deporte` «Deporte no válido.» (US-22 CA12 y CA13), `details.estado_material` «Estado del material no válido.», `details.precio_min` o `details.precio_max` «Indica un precio entero entre 0 y 99.999 €.», `details.precio_min` «El precio mínimo no puede ser mayor que el máximo.» (US-73 CA11 y CA12) y `details.modalidad` «Modalidad no válida.» (US-74 CA6).
@@ -735,8 +765,8 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Detalle de un pedido del que 
 - `mi_papel`: `comprador` o `vendedor` según el centro de la sesión.
 - `entrega` contiene `{ metodo, direccion_envio, direccion_recogida }`. La copia de envío está disponible para los participantes. Para recogida, la dirección actual del vendedor se devuelve solo al comprador en `aceptado` o `recibido` y si está informada; en los demás casos es `null`.
 - `comprador.email`/`telefono` y `vendedor.email`/`telefono` solo vienen en `aceptado` y `recibido`; en otro estado esas claves no aparecen (CA7, CA12). El email es el `email_contacto` del centro y, si no tiene, `null`: el email de acceso de la cuenta no sale nunca (privacidad).
-- `pagado_en` (US-80) y `recibido_en` (US-42) son fechas ISO o `null`. Las columnas que aún no existen en `pedidos` (las añade US-39 con su migración) salen `null`: `cancelado_en`.
-- `acciones` se calcula en el servidor con la tabla de `backend/src/services/transiciones-pedido.js`, la misma que valida las transiciones (`comprobarTransicion`, CA13). Ahora: `aceptar` y `rechazar` para el vendedor en `pendiente`; `aceptar` no aparece si `unidades` > `anuncio.unidades_disponibles`; `marcar_pagado` para el vendedor de una venta `aceptado` o `recibido` con `pagado_en` nulo (US-80 CA1); `recibir` para el comprador en `aceptado` sin incidencia abierta (US-42 CA1). `cancelar` (US-39) se añade a la tabla con su endpoint.
+- `pagado_en` (US-80), `recibido_en` (US-42) y `cancelado_en` (US-39) son fechas ISO o `null`.
+- `acciones` se calcula en el servidor con la tabla de `backend/src/services/transiciones-pedido.js`, la misma que valida las transiciones (`comprobarTransicion`, CA13). Ahora: `aceptar` y `rechazar` para el vendedor en `pendiente`; `aceptar` no aparece si `unidades` > `anuncio.unidades_disponibles`; `marcar_pagado` para el vendedor de una venta `aceptado` o `recibido` con `pagado_en` nulo (US-80 CA1); `recibir` para el comprador en `aceptado` sin incidencia abierta (US-42 CA1); `cancelar` para el comprador y el vendedor en `pendiente` o `aceptado` con `pagado_en` nulo y sin incidencia abierta (US-39 CA1), siempre la última de la lista.
 - `404 NO_ENCONTRADO` «Pedido no encontrado.» si el id no es UUID, el pedido no existe o el centro no es parte (CA11, CA14).
 - `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, `503 BASE_DATOS_NO_DISPONIBLE`.
 - `/api/pedidos/:id` admite `GET`; con otro método, `405` con `Allow: GET`.
@@ -780,6 +810,23 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Sin cuerpo. El comprador conf
 - Otro método: `405` con `Allow: POST`.
 
 Las dos transiciones bloquean el pedido (`SELECT … FOR UPDATE OF p`), comprueban papel, estado y bloqueo con la tabla de `transiciones-pedido.js` y hacen `UPDATE … WHERE id = $1 AND estado …`. De dos confirmaciones simultáneas, la primera da `200` y la segunda `409 TRANSICION_NO_PERMITIDA` sin cambiar `recibido_en` (CA14); con dos marcas de cobro, la segunda da `409 YA_PAGADO`.
+
+### `POST /api/pedidos/:id/cancelar` (US-39 · T39-1)
+
+Privada: `requireAuth` + `requireEmailConfirmado`. El comprador o el vendedor cancelan un pedido `pendiente` o `aceptado` que no está cobrado. Cuerpo:
+
+```json
+{ "motivo_codigo": "sin_acuerdo_entrega", "motivo_texto": "No coincidimos en horarios." }
+```
+
+- `200 { "pedido": pedido }` con `estado: "cancelado"`, `cancelado_en`, `cerrado_por` (`comprador` o `vendedor`, el papel de quien cancela), `motivo_codigo` y `motivo_texto`, y sin `cancelar` en `acciones` (CA5).
+- `motivo_codigo` (E06 «Listas fijas de motivos», cancelación). Comprador: `ya_no_necesario`, `otra_opcion`, `sin_acuerdo_entrega`, `sin_respuesta`, `error_pedido` u `otro`. Vendedor: `material_no_disponible`, `sin_acuerdo_entrega`, `sin_respuesta`, `error_pedido` u `otro`.
+- `motivo_texto` se recorta y admite hasta 300 caracteres; con `otro` exige al menos 10. Vacío se guarda como `null` (CA2).
+- Si el pedido estaba `aceptado`, sus unidades vuelven a `anuncio.unidades_disponibles` en la misma transacción y, si el anuncio estaba `reservado`, pasa a `activo` (CA9, US-34 CA6). Si estaba `pendiente`, el anuncio no cambia.
+- Errores, en este orden: `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`; `400 DATOS_INVALIDOS` con `details.motivo_codigo` «Elige un motivo.» si el motivo no es de cancelación, o `details.motivo_texto` («Explica el motivo (entre 10 y 300 caracteres).» o «El texto no puede superar 300 caracteres.»); `404 NO_ENCONTRADO` (id no UUID, inexistente o ajeno, CA7); `400 DATOS_INVALIDOS` con `details.motivo_codigo` «Elige un motivo.» si el motivo es del otro papel (CA6); `409 TRANSICION_NO_PERMITIDA` con `details.estado_actual` (`rechazado`, `cancelado` o `recibido`); `409 PEDIDO_PAGADO` «No se puede cancelar un pedido ya cobrado. Si hay un problema, abre una incidencia.»; `409 INCIDENCIA_ABIERTA` «Cierra la incidencia antes de cancelar el pedido.» (cuando exista `pedidos.incidencia_abierta`, US-43) (CA8); `503 BASE_DATOS_NO_DISPONIBLE`.
+- La transacción bloquea primero el anuncio y después el pedido, en el mismo orden que aceptar (T33-3), y hace `UPDATE … WHERE id = $1 AND estado IN ('pendiente', 'aceptado') AND pagado_en IS NULL`. Si se cancela y se acepta a la vez, gana el primero y el otro recibe `409 TRANSICION_NO_PERMITIDA` con el estado real (CA10).
+- Migración `20261127110000_pedidos_cancelado_en.sql`: columna `cancelado_en` y check `pedidos_cancelado_con_fecha` (un pedido `cancelado` tiene `cancelado_en`). Los motivos ya estaban en el enum `pedido_motivo_codigo` (CA11).
+- Otro método: `405` con `Allow: POST`.
 
 ### Conversaciones y mensajes (US-28, T28-2)
 
@@ -886,7 +933,8 @@ propietario conserva `GET /api/anuncios/:id` y su respuesta `{ "anuncio": … }`
 - `distancia_km` es un número en kilómetros, calculado en PostgreSQL con Haversine
   (radio de 6371 km) y redondeado a un decimal. Es `null` si cualquiera de los dos
   centros carece de latitud o longitud. Las coordenadas nunca se envían a la web.
-- `es_favorito` es `false` hasta incorporar US-25. `descripcion` conserva el texto
+- `es_favorito` es `true` si el anuncio está en los favoritos del centro de la sesión
+  (US-25 CA4 y CA16). `descripcion` conserva el texto
   y los saltos de línea; la web debe mostrarla como texto plano, sin interpretar HTML.
 - `mi_pedido_pendiente_id` es el UUID del pedido pendiente de ese anuncio para el centro de la sesión, o `null`. La ficha propia de `GET /api/anuncios/:id` incluye el mismo campo dentro de `anuncio` con valor `null`.
 - `404 NO_ENCONTRADO`, `message` «Anuncio no encontrado.», idéntico para UUID
@@ -894,6 +942,63 @@ propietario conserva `GET /api/anuncios/:id` y su respuesta `{ "anuncio": … }`
   Un UUID inválido se rechaza antes de consultar la base de datos.
 - `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, `503 BASE_DATOS_NO_DISPONIBLE`.
 - `405 METODO_NO_PERMITIDO`, cabecera `Allow: GET`, para otros métodos.
+
+## Favoritos (US-25 / T25-1)
+
+Los favoritos son del centro de la sesión: cualquier usuario del centro ve los mismos (CA10) y no hay forma de consultar ni cambiar los de otro (CA18). Las tres rutas exigen sesión y email confirmado: `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, y `503 BASE_DATOS_NO_DISPONIBLE` si falla PostgreSQL.
+
+### `PUT /api/favoritos/:anuncio_id`
+
+Sin cuerpo. Guarda el anuncio en los favoritos → `204` sin cuerpo. Es idempotente: guardar uno que ya está responde `204` y no cambia nada (CA13).
+
+- `404 NO_ENCONTRADO`, «Anuncio no encontrado.»: UUID inválido, inexistente o no visible en el catálogo (`pausado`, `entregado`, `retirado` o sin unidades) (CA14).
+- `400 ANUNCIO_PROPIO`, «No puedes guardar tus propios anuncios.» (CA5, CA14).
+- `409 LIMITE_FAVORITOS`, «Has llegado al máximo de 500 favoritos. Quita alguno para guardar otro.»: el centro ya tiene 500 (CA11, CA14).
+
+### `DELETE /api/favoritos/:anuncio_id`
+
+Quita el anuncio de los favoritos → `204` sin cuerpo, también si no estaba (CA13).
+
+Con otro método en `/api/favoritos/:anuncio_id`, `405` con `Allow: PUT, DELETE`.
+
+### `GET /api/favoritos?pagina=N`
+
+`200` con la misma forma que `GET /api/catalogo` y, en cada tarjeta, `disponible` (CA15):
+
+```json
+{
+  "anuncios": [
+    {
+      "id": "uuid",
+      "titulo": "Balones de fútbol talla 5",
+      "modalidad": "venta",
+      "precio_unitario_centimos": 1250,
+      "estado": "pausado",
+      "estado_material": "buen_estado",
+      "unidades_disponibles": 12,
+      "foto_principal_url": "https://.../anuncio-fotos/...",
+      "publicado_en": "2026-11-08T10:00:00.000Z",
+      "centro": { "id": "uuid", "nombre": "CE Montjuïc", "localidad": "Barcelona" },
+      "distancia_km": null,
+      "es_favorito": true,
+      "disponible": false
+    }
+  ],
+  "pagina": 1,
+  "por_pagina": 20,
+  "total": 1,
+  "total_paginas": 1
+}
+```
+
+- Del guardado más reciente al más antiguo, 20 por página (CA6). `pagina` sigue la regla del catálogo: `400 DATOS_INVALIDOS` con `details.pagina` «La página debe ser un número entero entre 1 y 10000.»; una página mayor que la última responde `anuncios: []` con el `total` real.
+- `disponible` es `true` si el anuncio está `activo` o `reservado` con unidades (la web pone «Reservado» a los reservados) y `false` si está `pausado`, `entregado` o con 0 unidades: foto en gris, «Ya no está disponible» y sin enlace (CA7). `es_favorito` siempre es `true` para poder quitarlo (CA8).
+- Los `retirado` no se devuelven: al retirar un anuncio se borran sus favoritos (CA7).
+- Con otro método en `/api/favoritos`, `405` con `Allow: GET`.
+
+### Datos
+
+Tabla `public.favoritos` (migración `20261130190000_crear_favoritos.sql`, CA17): `centro_id` (FK `centros`, `ON DELETE CASCADE`), `anuncio_id` (FK `anuncios`, `ON DELETE CASCADE`) y `creado_en`; clave primaria (`centro_id`, `anuncio_id`) e índice `favoritos_centro_creado` (`centro_id`, `creado_en DESC`, `anuncio_id`). El disparador `anuncios_borrar_favoritos_al_retirar` borra los favoritos de un anuncio al pasar a `retirado`. RLS activada y sin permisos para `anon` ni `authenticated`: solo la API accede.
 
 ## Configuración del correo de recuperación (T04-1 / US-04)
 
