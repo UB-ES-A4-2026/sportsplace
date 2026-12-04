@@ -10,6 +10,7 @@ import DetalleAnuncioPage from './pages/DetalleAnuncioPage.jsx';
 import EditarAnuncioPage from './pages/EditarAnuncioPage.jsx';
 import EditarPerfilPage from './pages/EditarPerfilPage.jsx';
 import EntrarPage from './pages/EntrarPage.jsx';
+import FavoritosPage from './pages/FavoritosPage.jsx';
 import MisAnunciosPage from './pages/MisAnunciosPage.jsx';
 import InicioPage from './pages/InicioPage.jsx';
 import MensajeNuevoPage from './pages/MensajeNuevoPage.jsx';
@@ -39,6 +40,7 @@ export default function App() {
           <Route path="panel" element={<PanelPage />} />
           {/* US-96 CA2: el catálogo es privado; sin sesión lleva a /entrar. */}
           <Route path="catalogo" element={<CatalogoPage />} />
+          <Route path="favoritos" element={<FavoritosPage />} />
           <Route path="mis-anuncios" element={<MisAnunciosPage />} />
           <Route path="mis-anuncios/:id/conversaciones" element={<ConversacionesAnuncioPage />} />
           <Route path="perfil" element={<PerfilPage />} />
