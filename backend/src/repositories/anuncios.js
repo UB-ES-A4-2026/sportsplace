@@ -150,6 +150,7 @@ export function createAnunciosRepository(database, { urlFoto = () => null } = {}
                 a.estado_material, a.unidades_disponibles, a.modalidad,
                 a.precio_unitario_centimos, a.estado, a.publicado_en,
                 c.id AS centro_id, c.nombre AS centro_nombre, c.localidad AS centro_localidad,
+                valoraciones.media AS valoracion_media, valoraciones.total AS total_valoraciones,
                 c.id = yo.id AS es_propio,
                 (SELECT p.id FROM public.pedidos p
                  WHERE p.anuncio_id = a.id AND p.comprador_centro_id = yo.id
@@ -168,6 +169,10 @@ export function createAnunciosRepository(database, { urlFoto = () => null } = {}
          FROM public.anuncios a
          JOIN public.centros c ON c.id = a.centro_id
          JOIN public.centros yo ON yo.usuario_id = $1
+         CROSS JOIN LATERAL (
+           SELECT ROUND(AVG(v.puntuacion)::numeric, 1)::float8 AS media, count(*)::integer AS total
+           FROM public.valoraciones v WHERE v.centro_valorado_id = c.id
+         ) valoraciones
          WHERE a.id = $2 AND a.estado IN ('activo', 'reservado') AND a.unidades_disponibles > 0`,
         [usuarioId, id],
       );
@@ -190,7 +195,8 @@ export function createAnunciosRepository(database, { urlFoto = () => null } = {}
         estado: fila.estado,
         publicado_en: fecha(fila.publicado_en),
         fotos,
-        centro: { id: fila.centro_id, nombre: fila.centro_nombre, localidad: fila.centro_localidad },
+        centro: { id: fila.centro_id, nombre: fila.centro_nombre, localidad: fila.centro_localidad,
+          valoracion_media: fila.valoracion_media ?? null, total_valoraciones: fila.total_valoraciones ?? 0 },
         distancia_km: fila.distancia_km,
         es_favorito: fila.es_favorito === true, // US-25 CA4 y CA16.
         es_propio: fila.es_propio,
