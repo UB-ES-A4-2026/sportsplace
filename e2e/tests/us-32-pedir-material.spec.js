@@ -7,9 +7,10 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, campoMensaje, campoUnidades, columnasDe, contarEnvios,
-  cambiarDeCuenta, cuerpoPedido, datosCentro, estaEnPantallaPedido, hayBotonPedir, hayFormularioPedir, hayPostPedidos, hayTablaPedidos, idDeUrl,
-  insertarAnuncio, insertarPedido, pedidosDe, postPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, cambiarDeCuenta, campoMensaje, campoUnidades, columnasDe,
+  contarEnvios, cuerpoPedido, datosCentro, estadoDelPedido, estaEnPantallaPedido, hayBotonPedir, hayFormularioPedir,
+  hayPostPedidos, hayTablaPedidos, idDeUrl, insertarAnuncio, insertarPedido, pedidosDe, postPedido, retirarAnuncios,
+  tokenDe,
 } from '../pedidos.js';
 
 const NO_DISPONIBLE_PEDIDOS = 'Este anuncio no está disponible para pedidos.';
@@ -93,7 +94,7 @@ test('US-32 · E2E-1 · venta, camino feliz', async ({ page, request, cuentas })
   await expect(page).toHaveURL(/\/pedidos\/[0-9a-f-]{36}$/);
   expect(await estaEnPantallaPedido(page), 'pantalla /pedidos/:id (T32-5)').toBe(true);
   await expect(page.getByText(ENVIADO)).toBeVisible();
-  await expect(main.getByText('Pendiente', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Pendiente');
 
   const [pedido] = await pedidosDe(db, a1);
   expect(pedido).toMatchObject({
@@ -454,7 +455,9 @@ test('US-32 · CA13, CA22 y CA28 · pendientes a la vez, duplicado y volver a pe
     const motivo = columnas.has('motivo_codigo')
       ? `, motivo_codigo = '${estado === 'rechazado' ? 'sin_unidades' : 'ya_no_necesario'}', cerrado_por = '${estado === 'rechazado' ? 'vendedor' : 'comprador'}'`
       : '';
-    await db.query(`UPDATE public.pedidos SET estado = $2${motivo} WHERE anuncio_id = $1 AND comprador_centro_id = $3 AND estado = 'pendiente'`, [a1, estado, centros.b.id]);
+    // Con la migración de US-39, un pedido cancelado necesita cancelado_en (pedidos_cancelado_con_fecha).
+    const fecha = estado === 'cancelado' && columnas.has('cancelado_en') ? ', cancelado_en = now()' : '';
+    await db.query(`UPDATE public.pedidos SET estado = $2${motivo}${fecha} WHERE anuncio_id = $1 AND comprador_centro_id = $3 AND estado = 'pendiente'`, [a1, estado, centros.b.id]);
     expect((await postPedido(request, token, cuerpoPedido(a1, { columnas }))).status(), estado).toBe(201);
   }
 });

@@ -10,8 +10,9 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, getPedido, hayGetPedido, hayPantallaPedido,
-  hayPostPedidos, hayTablaPedidos, insertarAnuncio, insertarPedido, postPedido, retirarAnuncios, tokenDe,
+  A1, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, estadoDelPedido, getPedido, hayGetPedido,
+  hayPantallaPedido, hayPostPedidos, hayTablaPedidos, insertarAnuncio, insertarPedido, postPedido, retirarAnuncios,
+  tokenDe,
 } from '../pedidos.js';
 import {
   SIN_STOCK, aLaVez, aceptar, errorDe, hayBotonesVendedor, hayRuta, pedido, pedidosComo,
@@ -84,7 +85,7 @@ test('US-34 · E2E-1 · aceptar resta las unidades', async ({ page, request, cue
 
   // En la web (#388): el comprador ve el pedido aceptado y el anuncio sigue con «Pedir» y 8 disponibles.
   await alPedido(page, cuentas, ids.b, cuentas.centroB);
-  await expect(page.getByRole('main').getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   await page.goto(`/anuncios/${anuncioId}`);
   await expect(boton(page, 'Pedir')).toBeEnabled();
   await expect(page.getByRole('main').getByText(TEXTO_RESERVADO, { exact: true })).toHaveCount(0);
@@ -105,7 +106,7 @@ test('US-34 · E2E-2 · las últimas unidades rechazan solos los pendientes que 
   // CA5: el comprador lo ve con el motivo automático.
   await alPedido(page, cuentas, ids.b, cuentas.centroB);
   const main = page.getByRole('main');
-  await expect(main.getByText('Rechazado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Rechazado');
   await expect(main.getByText(SIN_STOCK)).toBeVisible();
   await expect(main.getByText(AUTOMATICO)).toBeVisible();
 });
@@ -150,9 +151,9 @@ test('US-34 · E2E-5 · dos aceptaciones a la vez sobre las últimas unidades', 
   const [aceptadoId, rechazadoId] = filas[0].estado === 'aceptado' ? [ids.sabadell, ids.b] : [ids.b, ids.sabadell];
   await alPedido(page, cuentas, aceptadoId, cuentas.centroA);
   const main = page.getByRole('main');
-  await expect(main.getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   await page.goto(`/pedidos/${rechazadoId}`);
-  await expect(main.getByText('Rechazado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Rechazado');
   await expect(main.getByText(SIN_STOCK)).toBeVisible();
   await expect(boton(page, 'Aceptar')).toHaveCount(0);
 });
