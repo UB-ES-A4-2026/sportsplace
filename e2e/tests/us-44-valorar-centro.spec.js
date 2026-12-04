@@ -395,7 +395,8 @@ test('US-44 · CA9 · no hay forma de editar ni borrar una valoración', async (
   await valorar(request, b, id, { puntuacion: 4, comentario: COMENTARIO });
   for (const metodo of ['put', 'patch', 'delete']) {
     const res = await request[metodo](`/api/pedidos/${id}/valoracion`, { headers: autorizacion(b), data: { puntuacion: 1 } });
-    expect([404, 405]).toContain(res.status());
+    expect(res.status(), metodo).toBe(405);
+    expect(res.headers().allow).toBe('POST');
   }
   expect(await valoracionesDe(id)).toEqual([expect.objectContaining({ puntuacion: 4, comentario: COMENTARIO })]);
 });
