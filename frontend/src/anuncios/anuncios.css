@@ -131,6 +131,11 @@
 .fila-detalle { margin: 0; color: var(--s2-tinta-2); font-size: 15px; font-weight: 700; }
 .fila-estado { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin: 0; color: var(--s2-gris); font-size: 14px; font-weight: 700; }
 .fila-acciones { display: flex; align-items: center; gap: 8px; }
+/* US-77 CA1: «n conversaciones» (enlace) o «Sin conversaciones», con el punto azul de «sin leer». */
+.fila-conversaciones { margin: 0; font-size: 15px; font-weight: 800; }
+.fila-conversaciones a { color: var(--s2-teal-700); text-decoration: underline; text-underline-offset: 3px; }
+.fila-sin-conversaciones { color: var(--s2-gris); }
+.fila-conversaciones .punto-sin-leer { color: var(--s2-estado-recibido-punto); }
 .fila-acciones:empty { display: none; }
 .fila-acciones button { margin-top: 0; padding: 8px 12px; }
 .menu-mas { position: relative; }

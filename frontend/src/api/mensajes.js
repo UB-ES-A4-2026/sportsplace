@@ -31,3 +31,14 @@ export async function enviarMensaje(id, texto, llamarApi = api) {
   });
   return mensaje;
 }
+
+// US-77 CA8 y CA9: GET /api/anuncios/:id/conversaciones (solo el dueño del anuncio). Responde 200 { conversaciones }.
+export async function conversacionesDelAnuncio(anuncioId, { signal } = {}, llamarApi = api) {
+  const { conversaciones } = await llamarApi(`/anuncios/${encodeURIComponent(anuncioId)}/conversaciones`, { signal });
+  return conversaciones;
+}
+
+// US-77 CA7: POST /api/conversaciones/:id/leida al abrir la conversación. Responde 204 sin cuerpo.
+export async function marcarLeida(id, llamarApi = api) {
+  await llamarApi(`/conversaciones/${encodeURIComponent(id)}/leida`, { method: 'POST' });
+}

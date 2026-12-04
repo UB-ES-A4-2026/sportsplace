@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { conversacionDelAnuncio, crearConversacion, enviarMensaje, obtenerConversacion } from './mensajes.js';
+import {
+  conversacionDelAnuncio, conversacionesDelAnuncio, crearConversacion, enviarMensaje, marcarLeida, obtenerConversacion,
+} from './mensajes.js';
 
 function espia(respuesta) {
   const llamadas = [];
@@ -49,5 +51,30 @@ describe('enviarMensaje (CA12, CA25)', () => {
     const { llamadas, llamarApi } = espia({ mensaje: { id: 'm2', texto: '¿Seguro?' } });
     assert.deepEqual(await enviarMensaje('c1', '¿Seguro?', llamarApi), { id: 'm2', texto: '¿Seguro?' });
     assert.deepEqual(llamadas[0], { ruta: '/conversaciones/c1/mensajes', opciones: { method: 'POST', body: { texto: '¿Seguro?' } } });
+  });
+});
+
+describe('conversacionesDelAnuncio (US-77 CA8, CA9)', () => {
+  test('pide GET /anuncios/:id/conversaciones con la señal y devuelve la lista', async () => {
+    const lista = [{ id: 'c1' }];
+    const { llamadas, llamarApi } = espia({ conversaciones: lista });
+    const controlador = new AbortController();
+    assert.deepEqual(await conversacionesDelAnuncio('a 1', { signal: controlador.signal }, llamarApi), lista);
+    assert.equal(llamadas[0].ruta, '/anuncios/a%201/conversaciones');
+    assert.equal(llamadas[0].opciones.signal, controlador.signal);
+  });
+
+  test('sin opciones también funciona', async () => {
+    const { llamadas, llamarApi } = espia({ conversaciones: [] });
+    assert.deepEqual(await conversacionesDelAnuncio('a1', undefined, llamarApi), []);
+    assert.equal(llamadas[0].opciones.signal, undefined);
+  });
+});
+
+describe('marcarLeida (US-77 CA7)', () => {
+  test('POST /conversaciones/:id/leida sin cuerpo y no devuelve nada (204)', async () => {
+    const { llamadas, llamarApi } = espia(null);
+    assert.equal(await marcarLeida('c 1', llamarApi), undefined);
+    assert.deepEqual(llamadas[0], { ruta: '/conversaciones/c%201/leida', opciones: { method: 'POST' } });
   });
 });

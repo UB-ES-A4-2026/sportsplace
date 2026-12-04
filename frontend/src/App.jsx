@@ -5,6 +5,7 @@ import RutaPrivada from './components/RutaPrivada.jsx';
 import CentroPage from './pages/CentroPage.jsx';
 import ConfirmarEmailPage from './pages/ConfirmarEmailPage.jsx';
 import ConversacionPage from './pages/ConversacionPage.jsx';
+import ConversacionesAnuncioPage from './pages/ConversacionesAnuncioPage.jsx';
 import DetalleAnuncioPage from './pages/DetalleAnuncioPage.jsx';
 import EditarAnuncioPage from './pages/EditarAnuncioPage.jsx';
 import EditarPerfilPage from './pages/EditarPerfilPage.jsx';
@@ -41,6 +42,7 @@ export default function App() {
           <Route path="catalogo" element={<CatalogoPage />} />
           <Route path="favoritos" element={<FavoritosPage />} />
           <Route path="mis-anuncios" element={<MisAnunciosPage />} />
+          <Route path="mis-anuncios/:id/conversaciones" element={<ConversacionesAnuncioPage />} />
           <Route path="perfil" element={<PerfilPage />} />
           <Route path="perfil/editar" element={<EditarPerfilPage />} />
           <Route path="perfil/ubicacion" element={<UbicacionPage />} />
