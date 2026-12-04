@@ -504,6 +504,10 @@ test.describe('US-116 · Veo mis avisos en la campana y en la página de avisos'
       ['?limite=51', 'limite', 'Debe ser un número entre 1 y 50.'],
       ['?limite=0', 'limite', 'Debe ser un número entre 1 y 50.'],
       ['?pagina=0', 'pagina', 'Debe ser un número entero mayor que 0.'],
+      ['?pagina=1.5', 'pagina', 'Debe ser un número entero mayor que 0.'],
+      // Página que no cabe en un entero: 400, no 503 al llegar a OFFSET (revisión de #461).
+      [`?pagina=${'9'.repeat(400)}`, 'pagina', 'Debe ser un número entero mayor que 0.'],
+      [`?limite=${'9'.repeat(400)}`, 'limite', 'Debe ser un número entre 1 y 50.'],
       ['?solo_no_leidos=si', 'solo_no_leidos', 'Debe ser true o false.'],
     ]) {
       const error = await errorDe(await lista(request, token, query), 400, 'DATOS_INVALIDOS');
