@@ -6,8 +6,8 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, hayPantallaPedido, hayPostPedidos,
-  hayTablaPedidos, postPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, estadoDelPedido, hayPantallaPedido,
+  hayPostPedidos, hayTablaPedidos, postPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
   EXPLICA, LARGO, MOTIVOS_RECHAZO, SIN_PERMISO, SIN_STOCK, TRANSICION, aceptar, anuncioConPedido, cambiarEstado,
@@ -99,7 +99,7 @@ test('US-79 · E2E-1 · el vendedor rechaza con motivo y el comprador lo ve', as
 
   // CA4.
   await expect(page.getByText('Pedido rechazado.', { exact: true })).toBeVisible();
-  await expect(main.getByText('Rechazado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Rechazado');
   await expect(main.getByText(MOTIVOS_RECHAZO.entrega_inviable)).toBeVisible();
   await expect(main.getByText(EXPLICACION)).toBeVisible();
   await expect(main.getByText(/Rechazado el \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)).toBeVisible();
@@ -115,7 +115,7 @@ test('US-79 · E2E-1 · el vendedor rechaza con motivo y el comprador lo ve', as
 
   // CA5: el comprador.
   await salirYEntrarComo(page, cuentas, id, cuentas.centroB);
-  await expect(main.getByText('Rechazado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Rechazado');
   await expect(main.getByText(`${centros.a.nombre} ha rechazado el pedido.`)).toBeVisible();
   await expect(main.getByText(MOTIVOS_RECHAZO.entrega_inviable)).toBeVisible();
   await expect(main.getByText(EXPLICACION)).toBeVisible();
@@ -179,7 +179,7 @@ test('US-79 · E2E-4 · rechazar un pedido ya aceptado responde 409', async ({ p
 
   // En la web (#388): el pedido aceptado ya no ofrece «Rechazar».
   await alPedido(page, cuentas, id);
-  await expect(page.getByRole('main').getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   await expect(boton(page, 'Rechazar')).toHaveCount(0);
 });
 

@@ -8,7 +8,7 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, INEXISTENTE, anuncio, boton, datosCentro, getPedido, hayGetPedido, hayPantallaPedido,
+  A1, INEXISTENTE, anuncio, boton, datosCentro, estadoDelPedido, getPedido, hayGetPedido, hayPantallaPedido,
   hayTablaPedidos, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
@@ -86,7 +86,7 @@ test('US-33 · E2E-1 · el vendedor acepta y los dos ven el contacto', async ({ 
 
   // CA4.
   await expect(page.getByText('Pedido aceptado.', { exact: true })).toBeVisible();
-  await expect(main.getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   // Privacidad (#331): B no tiene email de contacto en la semilla, así que no sale ningún email; el de acceso, nunca.
   await expect(main.getByText(cuentas.centroB)).toHaveCount(0);
   const telefonoB = await telefonoDe(db, centros.b.id);
@@ -105,7 +105,7 @@ test('US-33 · E2E-1 · el vendedor acepta y los dos ven el contacto', async ({ 
   await page.context().clearCookies();
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   await alPedido(page, cuentas, id, cuentas.centroB);
-  await expect(main.getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   await expect(main.getByText('Pedido aceptado. Acordad la entrega y el pago.')).toBeVisible();
   // Privacidad (#331): A tampoco tiene email de contacto en la semilla; su email de acceso no sale nunca.
   await expect(main.getByText(cuentas.centroA)).toHaveCount(0);
@@ -134,7 +134,7 @@ test('US-33 · E2E-3 · aceptar dos veces responde 409', async ({ page, request,
 
   // En la web (#388): el vendedor ve el pedido aceptado y ya no puede aceptarlo otra vez.
   await alPedido(page, cuentas, id);
-  await expect(page.getByRole('main').getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   await expect(boton(page, 'Aceptar')).toHaveCount(0);
   await expect(boton(page, 'Rechazar')).toHaveCount(0);
 });
@@ -258,7 +258,7 @@ test('US-33 · CA9 · ante 409 la web avisa y recarga el pedido', async ({ page,
   await boton(page, 'Aceptar').click();
   await dialogo(page).getByRole('button', { name: 'Aceptar pedido', exact: true }).click();
   await expect(page.getByText(TRANSICION)).toBeVisible();
-  await expect(page.getByRole('main').getByText('Aceptado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
   await expect(boton(page, 'Aceptar')).toHaveCount(0);
 });
 
@@ -286,7 +286,7 @@ test('US-33 · CA11 · si el comprador cancela con el diálogo abierto, 409 y «
   await cambiarEstado(db, id, 'cancelado', { motivo: 'ya_no_necesario', cerradoPor: 'comprador' });
   await dialogo(page).getByRole('button', { name: 'Aceptar pedido', exact: true }).click();
   await expect(page.getByText(TRANSICION)).toBeVisible();
-  await expect(page.getByRole('main').getByText('Cancelado', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Cancelado');
 });
 
 test('US-33 · CA12 · el contador de pendientes baja en 1', async ({ request, cuentas }) => {
