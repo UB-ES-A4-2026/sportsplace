@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import express from 'express';
 import { errorHandler, notFoundHandler } from './errors.js';
 import { anunciosRouter } from './routes/anuncios.js';
+import { avisosRouter } from './routes/avisos.js';
 import { authRouter } from './routes/auth.js';
 import { catalogoRouter } from './routes/catalogo.js';
 import { centrosRouter } from './routes/centros.js';
@@ -14,10 +15,11 @@ import { marcarEnterosConDecimales } from './validation/anuncios.js';
 // `auth` es el servicio de autenticación (Supabase Auth en producción y un
 // doble en las pruebas); `centros`, `anuncios` y `pedidos`, los repositorios de sus tablas;
 // `fotos`, el bucket de Storage de las fotos de los anuncios (US-13);
-// `conversaciones`, el repositorio de conversaciones y mensajes (US-28).
+// `conversaciones`, el repositorio de conversaciones y mensajes (US-28);
+// `avisos`, el de los avisos de la campana (US-116).
 // Cualquiera puede ser null si falta su configuración.
 export function createApp({
-  auth = null, centros = null, anuncios = null, pedidos = null, fotos = null, conversaciones = null, webRoot = null,
+  auth = null, centros = null, anuncios = null, pedidos = null, fotos = null, conversaciones = null, avisos = null, webRoot = null,
   renderGitCommit = null,
 } = {}) {
   const app = express();
@@ -28,6 +30,7 @@ export function createApp({
   app.set('pedidos', pedidos);
   app.set('fotos', fotos);
   app.set('conversaciones', conversaciones);
+  app.set('avisos', avisos);
 
   app.use((request, response, next) => {
     response.set('Cache-Control', 'no-store');
@@ -42,6 +45,7 @@ export function createApp({
   app.use('/api/centros', centrosRouter());
   app.use('/api/pedidos', pedidosRouter());
   app.use('/api/conversaciones', conversacionesRouter());
+  app.use('/api/avisos', avisosRouter());
 
   if (webRoot !== null) app.use(staticWeb(webRoot));
 
