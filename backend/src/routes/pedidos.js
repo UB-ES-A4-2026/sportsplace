@@ -4,6 +4,7 @@ import { getPedidos, requireAuth, requireEmailConfirmado } from '../middleware/a
 import { validarEntregaPedido } from '../validation/entrega-pedido.js';
 import { validarListaPedidos, validarPedido } from '../validation/pedidos.js';
 import { validarRechazoPedido } from '../validation/rechazar-pedido.js';
+import { esIdDePedido, pedidoNoEncontrado } from '../repositories/pedidos.js';
 
 // E06: todas las rutas de pedidos son privadas y exigen el email confirmado.
 export function pedidosRouter() {
@@ -55,6 +56,13 @@ export function pedidosRouter() {
     response.json({ pedido });
   });
 
+  // US-44 CA11-CA13: autenticacion, pedido visible, datos, estado, plazo, duplicado.
+  router.post('/:id/valoracion', async (request, response) => {
+    if (!esIdDePedido(request.params.id)) throw pedidoNoEncontrado();
+    const valoracion = await getPedidos(request).valorar(request.usuario.id, request.params.id.toLowerCase(), request.body);
+    response.status(201).json({ valoracion });
+  });
+
   router.all('/', methodNotAllowed(['GET', 'POST']));
   router.all('/contador', methodNotAllowed(['GET']));
   router.all('/:id', methodNotAllowed(['GET']));
@@ -62,6 +70,7 @@ export function pedidosRouter() {
   router.all('/:id/rechazar', methodNotAllowed(['POST']));
   router.all('/:id/marcar-pagado', methodNotAllowed(['POST']));
   router.all('/:id/recibir', methodNotAllowed(['POST']));
+  router.all('/:id/valoracion', methodNotAllowed(['POST']));
 
   return router;
 }

@@ -175,6 +175,7 @@ la revisión del esquema y la coordinación establecidas en el README.
 | `POST /api/pedidos/:id/recibir` | US-42 | Sí (email confirmado) | Alex |
 | `POST /api/pedidos/:id/aceptar` | US-33, US-34 | Sí (email confirmado) | Carlos |
 | `POST /api/pedidos/:id/rechazar` | US-79 | Sí (email confirmado) | Carlos |
+| `POST /api/pedidos/:id/valoracion` | US-44 | Sí (email confirmado) | Carlos |
 | `GET /api/anuncios/:id/conversacion` | US-28 | Sí (email confirmado) | Alex |
 | `POST /api/conversaciones` | US-28 | Sí (email confirmado) | Alex |
 | `GET /api/conversaciones/:id` | US-28 | Sí (email confirmado) | Alex |
@@ -740,6 +741,42 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Detalle de un pedido del que 
 - `404 NO_ENCONTRADO` «Pedido no encontrado.» si el id no es UUID, el pedido no existe o el centro no es parte (CA11, CA14).
 - `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, `503 BASE_DATOS_NO_DISPONIBLE`.
 - `/api/pedidos/:id` admite `GET`; con otro método, `405` con `Allow: GET`.
+
+### Valoraciones de un pedido recibido (US-44, T44-1)
+
+`POST /api/pedidos/:id/valoracion`, con sesión y email confirmado:
+
+```json
+{ "puntuacion": 4, "comentario": "Material en buen estado." }
+```
+
+Devuelve `201 { "valoracion": { "id", "pedido_id", "puntuacion", "comentario", "rol_autor", "centro_autor": { "id", "nombre" }, "centro_valorado": { "id", "nombre" }, "creada_en" } }`. Los identificadores y el papel se obtienen del pedido y de la sesión, nunca del cuerpo. `creada_en` es ISO 8601; no se devuelve `autor_usuario_id`.
+
+- Solo comprador y vendedor pueden valorar a la otra parte, una vez cada uno por pedido, y solo en estado `recibido`.
+- `puntuacion` es un entero JSON de 1 a 5. Ausente, `0`, `6`, `4.5` o un texto → `400 DATOS_INVALIDOS`, `details.puntuacion`: «Elige de 1 a 5 estrellas.».
+- `comentario` es opcional; se recortan sus extremos y el vacío se guarda como `null`. Máximo 500 caracteres Unicode (500 se acepta); 501 → `400 DATOS_INVALIDOS`, `details.comentario`: «El comentario no puede superar los 500 caracteres.». Se conserva como texto plano, incluidos saltos y signos HTML; un valor no textual o U+0000 se rechaza con `400 DATOS_INVALIDOS`.
+- Plazo: fecha de Madrid de `recibido_en` + 30 días naturales, incluido todo ese último día. No se calcula sumando 720 horas: se conserva el calendario al cruzar el horario de verano/invierno.
+- Éxito visible inmediatamente. No existen edición ni borrado; otros métodos en esta ruta → `405 METODO_NO_PERMITIDO`, `Allow: POST`.
+
+Orden de errores (CA13): autenticación → pedido visible → datos → estado → plazo → duplicado:
+
+| Situación | HTTP / code | Mensaje |
+|---|---|---|
+| Sin sesión válida | `401 NO_AUTENTICADO` | Contrato de autenticación |
+| Email sin confirmar | `403 EMAIL_NO_CONFIRMADO` | Contrato de confirmación |
+| UUID incorrecto, pedido inexistente o de terceros | `404 NO_ENCONTRADO` | «Pedido no encontrado.» |
+| Datos incorrectos | `400 DATOS_INVALIDOS` | `details` del campo |
+| Estado distinto de recibido | `409 PEDIDO_NO_VALORABLE` | «Solo puedes valorar pedidos recibidos.» |
+| Fecha de Madrid posterior al último día | `409 PLAZO_VALORACION_TERMINADO` | «El plazo para valorar este pedido ha terminado.» |
+| El centro ya valoró, incluido un choque concurrente del UNIQUE | `409 VALORACION_YA_EXISTE` | «Ya has valorado este pedido.» |
+
+Los fallos de conexión/consulta mantienen `503 BASE_DATOS_NO_DISPONIBLE`; una integridad inesperada da `500 ERROR_INTERNO`, sin detalles privados. `CENTRO_ELIMINADO` depende de US-11 y no se implementa en este corte.
+
+`GET /api/pedidos/:id` añade `mi_valoracion` y `valoracion_recibida` (cada una objeto `valoracion` o `null`), `puedo_valorar` y `valorable_hasta` (`aaaa-mm-dd` de Madrid, `null` con otro estado). Cada fila de `GET /api/pedidos` añade `puedo_valorar`: estado recibido, dentro de plazo y sin valoración propia.
+
+Migración `20261204150000_crear_valoraciones.sql`: FKs a pedido/centros/usuario, `UNIQUE (pedido_id, centro_autor_id)`, checks de papel, puntuación, longitud y centros distintos, índice `(centro_valorado_id, creada_en DESC)` y RLS denegada a clientes directos. El backend usa su conexión privada con TLS.
+
+Verificación: unitarios de validación y calendario (`valoraciones-validacion`, `valoraciones-plazo`), API y repositorio en `backend/test`; esquema en `supabase/tests/valoraciones.sql`. `npm --prefix backend run test:valoraciones:sql` comprueba HTTP y PostgreSQL real en el entorno local aislado y fuerza CA14 con un INSERT sin confirmar y `pg_blocking_pids`, antes del COMMIT. Se ejecuta también en el job E2E tras preparar la base local. Nunca usa el `.env` compartido.
 
 ### `POST /api/pedidos/:id/aceptar`: reserva de unidades (US-33, US-34)
 
