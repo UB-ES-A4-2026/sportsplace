@@ -1,7 +1,6 @@
 import { ApiError, errorInterno } from '../errors.js';
 import { anuncioNoEncontrado } from './anuncios.js';
 import { databaseUnavailable } from './centros.js';
-import { esUuid } from '../validation/mensajes.js';
 
 // E05 · US-28 (T28-2): conversaciones entre el centro interesado y el centro
 // que ofrece un anuncio, y sus mensajes. Las tablas son las de T28-1
@@ -238,27 +237,6 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
           [centroId],
         );
         return { total: recuento.total };
-      });
-    },
-
-    // US-65 CA6 y CA14: operación de T77-1, reutilizada aquí porque la base de
-    // esta story aún no incluye aquel router. Solo cambia la marca de la sesión.
-    async marcarLeida(usuarioId, id) {
-      if (!esUuid(id)) throw conversacionNoEncontrada();
-      return ejecutar('marcar la conversación como leída', async () => {
-        const { rows } = await database.query(
-          `UPDATE public.conversaciones conv
-           SET leida_hasta_comprador = CASE WHEN yo.id = conv.centro_comprador_id
-                 THEN GREATEST(conv.leida_hasta_comprador, now()) ELSE conv.leida_hasta_comprador END,
-               leida_hasta_vendedor = CASE WHEN yo.id = conv.centro_vendedor_id
-                 THEN GREATEST(conv.leida_hasta_vendedor, now()) ELSE conv.leida_hasta_vendedor END
-           FROM public.centros yo
-           WHERE conv.id = $2 AND yo.usuario_id = $1
-             AND yo.id IN (conv.centro_comprador_id, conv.centro_vendedor_id)
-           RETURNING conv.id`,
-          [usuarioId, id],
-        );
-        if (rows.length === 0) throw conversacionNoEncontrada();
       });
     },
 

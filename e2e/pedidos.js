@@ -111,6 +111,8 @@ export async function insertarPedido(db, { anuncioId, compradorId, vendedorId, a
   if (columnas.has('metodo_pago')) fila.metodo_pago = datos.modalidad === 'venta' ? 'transferencia' : null;
   if (columnas.has('metodo_entrega')) fila.metodo_entrega = 'recogida';
   Object.assign(fila, cambios);
+  // US-39 CA11 (check pedidos_cancelado_con_fecha): un pedido cancelado guarda cuándo se canceló.
+  if (columnas.has('cancelado_en') && fila.estado === 'cancelado' && !fila.cancelado_en) fila.cancelado_en = fila.actualizado_en;
   const nombres = Object.keys(fila).filter((nombre) => columnas.has(nombre));
   const valores = nombres.map((nombre) => (nombre === 'direccion_envio' && fila[nombre] ? JSON.stringify(fila[nombre]) : fila[nombre]));
   await db.query(
@@ -177,6 +179,11 @@ export async function hayPantallaPedido(page, pedidoId) {
   await page.goto(`/pedidos/${pedidoId}`);
   return page.getByRole('heading', { level: 1, name: /^Pedido de / })
     .waitFor({ timeout: 5_000 }).then(() => true, () => false);
+}
+
+// #388: el estado del pedido se comprueba en su etiqueta de la cabecera, no en cualquier texto de la pantalla.
+export function estadoDelPedido(page) {
+  return page.getByRole('main').locator('.pedido-estado .pedido-etiqueta-estado');
 }
 
 // T32-5: tras «Enviar pedido», la web lleva a `/pedidos/:id`. Sin esa pantalla en la rama, el aviso verde y el

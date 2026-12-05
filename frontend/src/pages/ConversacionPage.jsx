@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleAlert, History } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { enviarMensaje, marcarLeida, obtenerConversacion } from '../api/mensajes.js';
+import useMarcarLeida from '../mensajes/useMarcarLeida.js';
 import Aviso from '../components/Aviso.jsx';
 import { EVENTO_LEIDA, rutaDeVuelta, TEXTOS as TEXTOS_BANDEJA } from '../mensajes/bandeja.js';
 import CabeceraAnuncioMensajes from '../components/CabeceraAnuncioMensajes.jsx';
@@ -41,13 +42,15 @@ export default function ConversacionPage() {
   // US-65 CA2: «← Mensajes» vuelve a la bandeja con la pestaña y la página de las que venía (`state.bandeja`).
   const vuelta = rutaDeVuelta(location.state?.bandeja);
 
-  // US-65 CA6: al abrir la conversación (y al llegar mensajes nuevos) queda leída para mi centro; la cabecera vuelve
+  // US-65 CA6 y US-77 CA7: al abrir la conversación (y al llegar mensajes nuevos) queda leída para mi centro; la cabecera vuelve
   // a contar las no leídas. Si falla, no se avisa: la conversación se puede leer igual.
+  const marcarYAvisar = useCallback(
+    (conversacion) => marcarLeida(conversacion).then(() => window.dispatchEvent(new window.Event(EVENTO_LEIDA))),
+    [],
+  );
   const marcarComoLeida = useCallback(() => {
-    marcarLeida(id)
-      .then(() => window.dispatchEvent(new window.Event(EVENTO_LEIDA)))
-      .catch(() => {});
-  }, [id]);
+    marcarYAvisar(id).catch(() => {});
+  }, [id, marcarYAvisar]);
 
   useEffect(() => {
     const control = new AbortController();
@@ -55,14 +58,13 @@ export default function ConversacionPage() {
       .then((datos) => {
         bajarAlFinal.current = true;
         setResultado({ clave, conversacion: datos.conversacion, hilo: datos.mensajes, hayAnteriores: datos.hay_anteriores });
-        marcarComoLeida();
       })
       .catch((fallo) => {
         if (fallo?.name === 'AbortError') return;
         setResultado({ clave, noExiste: fallo?.status === 404, error: fallo?.status !== 404 });
       });
     return () => control.abort();
-  }, [id, clave, marcarComoLeida]);
+  }, [id, clave]);
 
   const actual = resultado?.clave === clave ? resultado : null;
   const hilo = actual?.hilo;
@@ -86,6 +88,8 @@ export default function ConversacionPage() {
 
   // CA14: cada 15 s, con la pestaña visible, se piden los mensajes posteriores al último (sin tiempo real).
   const cargado = Boolean(hilo);
+  // US-77 CA7 y US-65 CA6: al cargar, se marca como leída y la cabecera vuelve a contar las no leídas.
+  useMarcarLeida(id, cargado, marcarYAvisar);
   useEffect(() => {
     if (!cargado) return undefined;
     const control = new AbortController();
