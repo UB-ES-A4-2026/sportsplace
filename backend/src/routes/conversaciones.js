@@ -48,18 +48,9 @@ export function conversacionesRouter() {
     response.status(201).json({ mensaje });
   });
 
-  // US-65 CA6 y CA14: solo la marca del participante autenticado. Se ignoran
-  // cualquier centro o fecha recibidos en el cuerpo.
-  router.post('/:id/leida', async (request, response) => {
-    if (!esUuid(request.params.id)) throw conversacionNoEncontrada();
-    await getConversaciones(request).marcarLeida(request.usuario.id, request.params.id.toLowerCase());
-    response.status(204).end();
-  });
-
   router.all('/', methodNotAllowed(['GET', 'POST']));
   router.all('/:id', methodNotAllowed(['GET']));
   router.all('/:id/mensajes', methodNotAllowed(['POST']));
-  router.all('/:id/leida', methodNotAllowed(['POST']));
 
   return router;
 }

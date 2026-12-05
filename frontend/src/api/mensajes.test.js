@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  contarNoLeidas, conversacionDelAnuncio, crearConversacion, enviarMensaje, listarConversaciones, marcarLeida, obtenerConversacion,
+  contarNoLeidas, conversacionDelAnuncio, conversacionesDelAnuncio, crearConversacion, enviarMensaje, listarConversaciones, marcarLeida,
+  obtenerConversacion,
 } from './mensajes.js';
 
 function espia(respuesta) {
@@ -76,11 +77,27 @@ describe('contarNoLeidas (US-65 CA13)', () => {
   });
 });
 
-describe('marcarLeida (US-65 CA6, CA14)', () => {
-  test('POST /conversaciones/:id/leida sin cuerpo', async () => {
+describe('conversacionesDelAnuncio (US-77 CA8, CA9)', () => {
+  test('pide GET /anuncios/:id/conversaciones con la señal y devuelve la lista', async () => {
+    const lista = [{ id: 'c1' }];
+    const { llamadas, llamarApi } = espia({ conversaciones: lista });
+    const controlador = new AbortController();
+    assert.deepEqual(await conversacionesDelAnuncio('a 1', { signal: controlador.signal }, llamarApi), lista);
+    assert.equal(llamadas[0].ruta, '/anuncios/a%201/conversaciones');
+    assert.equal(llamadas[0].opciones.signal, controlador.signal);
+  });
+
+  test('sin opciones también funciona', async () => {
+    const { llamadas, llamarApi } = espia({ conversaciones: [] });
+    assert.deepEqual(await conversacionesDelAnuncio('a1', undefined, llamarApi), []);
+    assert.equal(llamadas[0].opciones.signal, undefined);
+  });
+});
+
+describe('marcarLeida (US-77 CA7, US-65 CA6, CA14)', () => {
+  test('POST /conversaciones/:id/leida sin cuerpo y no devuelve nada (204)', async () => {
     const { llamadas, llamarApi } = espia(null);
     assert.equal(await marcarLeida('c 1', llamarApi), undefined);
-    assert.equal(llamadas[0].ruta, '/conversaciones/c%201/leida');
-    assert.deepEqual(llamadas[0].opciones, { method: 'POST' });
+    assert.deepEqual(llamadas[0], { ruta: '/conversaciones/c%201/leida', opciones: { method: 'POST' } });
   });
 });

@@ -113,25 +113,6 @@ test('US-65 CA8 y CA11: vendedor, centro eliminado, oferta y ausencia de foto o 
   assert.doesNotMatch(db.consultas[2].sql, /a\.estado\s*(?:=|<>|IN)/);
 });
 
-test('US-65 CA6 y CA14: lectura atómica con sesión, pertenencia y GREATEST en ambas marcas', async () => {
-  const db = fakeDatabase([{ id: ID }]);
-  await createConversacionesRepository(db).marcarLeida('usuario-1', ID);
-  const { sql, values } = db.consultas[0];
-  assert.deepEqual(values, ['usuario-1', ID]);
-  assert.match(sql, /yo\.usuario_id = \$1 AND yo\.id IN \(conv\.centro_comprador_id, conv\.centro_vendedor_id\)/);
-  assert.match(sql, /THEN GREATEST\(conv\.leida_hasta_comprador, now\(\)\) ELSE conv\.leida_hasta_comprador END/);
-  assert.match(sql, /THEN GREATEST\(conv\.leida_hasta_vendedor, now\(\)\) ELSE conv\.leida_hasta_vendedor END/);
-});
-
-test('US-65 CA14: UUID inválido no consulta y un tercero/inexistente recibe 404 sin modificar marcas', async () => {
-  const db = fakeDatabase([]);
-  const repo = createConversacionesRepository(db);
-  await errorDe(repo.marcarLeida('usuario-1', 'no-es-uuid'), 404, 'NO_ENCONTRADO');
-  assert.deepEqual(db.consultas, []);
-  await errorDe(repo.marcarLeida('usuario-1', ID), 404, 'NO_ENCONTRADO');
-  assert.equal(db.consultas.length, 1);
-});
-
 test('US-65 CA9, CA11 y CA13: caída en cada consulta da 503 sin exponer SQL ni conexión', async () => {
   const fallo = new Error('postgresql://secreto:clave@host');
   for (const respuestas of [[fallo], [[{ id: CENTRO }], fallo], [[{ id: CENTRO }], [{ total: 1 }], fallo]]) {
@@ -140,15 +121,14 @@ test('US-65 CA9, CA11 y CA13: caída en cada consulta da 503 sin exponer SQL ni 
   for (const respuestas of [[fallo], [[{ id: CENTRO }], fallo]]) {
     await errorDe(createConversacionesRepository(fakeDatabase(...respuestas)).contarNoLeidas('usuario-1'), 503, 'BASE_DATOS_NO_DISPONIBLE');
   }
-  await errorDe(createConversacionesRepository(fakeDatabase(fallo)).marcarLeida('usuario-1', ID), 503, 'BASE_DATOS_NO_DISPONIBLE');
 });
 
 test('US-65 CA11, CA13 y CA14: integridad inesperada da 500 y ApiError se conserva', async () => {
   const integridad = Object.assign(new Error('detalle privado'), { code: '23514' });
-  for (const accion of ['listar', 'contarNoLeidas', 'marcarLeida']) {
-    await errorDe(createConversacionesRepository(fakeDatabase(integridad))[accion]('usuario-1', accion === 'marcarLeida' ? ID : undefined), 500, 'ERROR_INTERNO');
+  for (const accion of ['listar', 'contarNoLeidas']) {
+    await errorDe(createConversacionesRepository(fakeDatabase(integridad))[accion]('usuario-1'), 500, 'ERROR_INTERNO');
     const original = new ApiError(503, 'BASE_DATOS_NO_DISPONIBLE', 'Error público');
-    await assert.rejects(createConversacionesRepository(fakeDatabase(original))[accion]('usuario-1', accion === 'marcarLeida' ? ID : undefined), (error) => error === original);
+    await assert.rejects(createConversacionesRepository(fakeDatabase(original))[accion]('usuario-1'), (error) => error === original);
   }
 });
 

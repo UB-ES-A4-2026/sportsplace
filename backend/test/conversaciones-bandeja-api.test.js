@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { ApiError } from '../src/errors.js';
 import { databaseUnavailable } from '../src/repositories/centros.js';
-import { conversacionNoEncontrada } from '../src/repositories/conversaciones.js';
 import { startApi } from './helpers.js';
 
 const ID = '0f4e5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b';
@@ -47,7 +46,7 @@ async function errorDe(respuesta, status, code) {
   assert.equal(error.code, code);
   return error;
 }
-const rutas = [['', 'GET'], ['/no-leidas', 'GET'], [`/${ID}/leida`, 'POST']];
+const rutas = [['', 'GET'], ['/no-leidas', 'GET']];
 
 test('US-65 CA10 y CA11: bandeja vacía 200 con contrato, paginación fija y no-store', async () => {
   const respuesta = await solicitar('');
@@ -89,22 +88,6 @@ test('US-65 CA5, CA7 y CA13: no-leidas es una ruta estática y devuelve el total
   assert.deepEqual(llamadas, Array.from({ length: 3 }, () => ({ metodo: 'contarNoLeidas', argumentos: [usuario.id] })));
 });
 
-test('US-65 CA6 y CA14: marcar leída usa identidad/UUID y responde 204 sin aceptar otra marca', async () => {
-  const respuesta = await solicitar(`/${ID.toUpperCase()}/leida`, {
-    method: 'POST', body: { centro_id: 'otro', leida_hasta_vendedor: '2099-01-01' },
-  });
-  assert.equal(respuesta.status, 204);
-  assert.equal(await respuesta.text(), '');
-  assert.deepEqual(llamadas, [{ metodo: 'marcarLeida', argumentos: [usuario.id, ID] }]);
-});
-
-test('US-65 CA14: UUID inválido no consulta; conversación ajena o inexistente conserva 404', async () => {
-  await errorDe(await solicitar('/no-es-uuid/leida', { method: 'POST' }), 404, 'NO_ENCONTRADO');
-  assert.deepEqual(llamadas, []);
-  fallo = conversacionNoEncontrada();
-  await errorDe(await solicitar(`/${ID}/leida`, { method: 'POST' }), 404, 'NO_ENCONTRADO');
-});
-
 test('US-65 CA11, CA13 y CA14: 401 sin sesión/token inválido y 403 sin confirmar, sin consultar', async () => {
   for (const [ruta, method] of rutas) {
     for (const token of [null, 'invalido']) {
@@ -134,8 +117,7 @@ test('US-65 CA11, CA13 y CA14: Auth no configurado conserva 503 AUTH_NO_DISPONIB
 
 test('US-65 CA11, CA13 y CA14: métodos ajenos al contrato dan 405 y Allow correcto', async () => {
   for (const [ruta, method, allow] of [['', 'PUT', 'GET, POST'], ['', 'DELETE', 'GET, POST'],
-    ['/no-leidas', 'POST', 'GET'], ['/no-leidas', 'DELETE', 'GET'], [`/${ID}/leida`, 'GET', 'POST'],
-    [`/${ID}/leida`, 'DELETE', 'POST']]) {
+    ['/no-leidas', 'POST', 'GET'], ['/no-leidas', 'DELETE', 'GET']]) {
     const respuesta = await solicitar(ruta, { method });
     await errorDe(respuesta, 405, 'METODO_NO_PERMITIDO');
     assert.equal(respuesta.headers.get('allow'), allow);
