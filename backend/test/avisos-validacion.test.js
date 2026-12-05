@@ -36,3 +36,25 @@ test('CA14: valores que no son enteros válidos, repetidos o fuera de rango → 
     return true;
   });
 });
+
+test('CA14: páginas y límites desbordados (no representables como entero exacto) → 400, no Infinity', () => {
+  const desbordado = '9'.repeat(400);
+  for (const pagina of [desbordado, '9007199254740992', '1e3']) {
+    assert.throws(() => validarListaAvisos({ pagina }), {
+      status: 400, code: 'DATOS_INVALIDOS', details: { pagina: 'Debe ser un número entero mayor que 0.' },
+    });
+  }
+  assert.throws(() => validarListaAvisos({ limite: desbordado }), {
+    status: 400, code: 'DATOS_INVALIDOS', details: { limite: 'Debe ser un número entre 1 y 50.' },
+  });
+});
+
+test('CA14: el desplazamiento (pagina - 1) × limite tiene que ser un entero exacto', () => {
+  const maxima = String(Number.MAX_SAFE_INTEGER);
+  // Con limite 1 el desplazamiento cabe: se acepta.
+  assert.deepEqual(validarListaAvisos({ pagina: maxima, limite: '1' }), { pagina: Number.MAX_SAFE_INTEGER, limite: 1, soloNoLeidos: false });
+  // Con limite 20 (por defecto) se desbordaría: 400 en pagina.
+  assert.throws(() => validarListaAvisos({ pagina: maxima }), {
+    status: 400, code: 'DATOS_INVALIDOS', details: { pagina: 'Debe ser un número entero mayor que 0.' },
+  });
+});

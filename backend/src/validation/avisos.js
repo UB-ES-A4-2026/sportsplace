@@ -7,8 +7,12 @@ import { MENSAJE_DATOS_INVALIDOS } from './anuncios.js';
 export const LIMITE_POR_DEFECTO = 20;
 export const LIMITE_MAXIMO = 50;
 
+// Solo enteros representables: '9' × 400 sería Infinity y llegaría a OFFSET
+// (PostgreSQL 22P02 → 503). Revisión de #461.
 function entero(valor) {
-  return typeof valor === 'string' && /^\d+$/.test(valor) ? Number(valor) : null;
+  if (typeof valor !== 'string' || !/^\d+$/.test(valor)) return null;
+  const numero = Number(valor);
+  return Number.isSafeInteger(numero) ? numero : null;
 }
 
 export function validarListaAvisos(query) {
@@ -26,6 +30,10 @@ export function validarListaAvisos(query) {
     if (limite === null || limite < 1 || limite > LIMITE_MAXIMO) {
       details.limite = `Debe ser un número entre 1 y ${LIMITE_MAXIMO}.`;
     }
+  }
+  // El desplazamiento (pagina - 1) × limite también tiene que ser un entero exacto.
+  if (!details.pagina && !details.limite && !Number.isSafeInteger((pagina - 1) * limite)) {
+    details.pagina = 'Debe ser un número entero mayor que 0.';
   }
   if (query.solo_no_leidos !== undefined) {
     if (query.solo_no_leidos === 'true') soloNoLeidos = true;

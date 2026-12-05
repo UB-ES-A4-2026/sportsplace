@@ -120,6 +120,19 @@ test('CA14: limite 51, pagina 0 o solo_no_leidos raro → 400 DATOS_INVALIDOS si
   assert.deepEqual(llamadas, []);
 });
 
+test('CA14: pagina o limite de 400 dígitos y pagina=1.5 → 400 DATOS_INVALIDOS sin consultar (no 503)', async () => {
+  const desbordado = '9'.repeat(400);
+  let error = await esperarError(await get(`/api/avisos?pagina=${desbordado}`), 400, 'DATOS_INVALIDOS');
+  assert.deepEqual(error.details, { pagina: 'Debe ser un número entero mayor que 0.' });
+  error = await esperarError(await get('/api/avisos?pagina=1.5'), 400, 'DATOS_INVALIDOS');
+  assert.deepEqual(error.details, { pagina: 'Debe ser un número entero mayor que 0.' });
+  error = await esperarError(await get(`/api/avisos?limite=${desbordado}`), 400, 'DATOS_INVALIDOS');
+  assert.deepEqual(error.details, { limite: 'Debe ser un número entre 1 y 50.' });
+  error = await esperarError(await get(`/api/avisos?pagina=${Number.MAX_SAFE_INTEGER}`), 400, 'DATOS_INVALIDOS');
+  assert.deepEqual(error.details, { pagina: 'Debe ser un número entero mayor que 0.' });
+  assert.deepEqual(llamadas, []);
+});
+
 test('CA15: POST /api/avisos/:id/leer → 200 { aviso }, con el id en minúsculas', async () => {
   respuesta = { aviso: { ...AVISO, leido: true } };
   const res = await post(`/api/avisos/${AVISO_ID.toUpperCase()}/leer`);
