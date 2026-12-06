@@ -4,7 +4,7 @@
 // el aviso no existe (US-47 CA7, US-83 CA5). El email (US-117) no entra.
 
 // CA10: lista cerrada del Sprint 3, la misma que el CHECK avisos_tipo_valido
-// de 20261203120000_crear_avisos.sql.
+// de 20261207090000_crear_avisos.sql.
 export const TIPOS_AVISO = Object.freeze([
   'mensaje_nuevo',
   'pedido_nuevo',

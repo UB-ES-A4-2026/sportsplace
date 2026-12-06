@@ -887,7 +887,7 @@ Objeto `aviso` (CA10):
 
 No es una ruta: lo usan las historias que generan avisos (US-47, US-83) desde `backend/src/services/avisos.js`, con el cliente de la transacción de la acción que lo provoca (`crearAviso(cliente, { centro_id, tipo, texto, enlace, referencia_id, autor_centro_id })`). Si la acción falla, el aviso no existe. Si `autor_centro_id` es el propio `centro_id`, no crea nada y devuelve `null` (CA11). Un aviso mal construido (tipo fuera de la lista, texto vacío o de más de 300 caracteres, enlace externo) lanza un error antes de tocar la base de datos.
 
-Tabla `avisos` (migración `20261203120000_crear_avisos.sql`, CA18): `id`, `centro_id` (FK a `centros`), `tipo`, `texto`, `enlace`, `referencia_id` (sin FK: conversación, pedido…), `leido_en`, `creado_en`; índice `(centro_id, leido_en, creado_en DESC)`; RLS activado y sin permisos para `anon` ni `authenticated`. La limpieza de los avisos de más de 90 días (CA12) no entra en el Sprint 3.
+Tabla `avisos` (migración `20261207090000_crear_avisos.sql`, CA18): `id`, `centro_id` (FK a `centros`), `tipo`, `texto`, `enlace`, `referencia_id` (sin FK: conversación, pedido…), `leido_en`, `creado_en`; índice `(centro_id, leido_en, creado_en DESC)`; RLS activado y sin permisos para `anon` ni `authenticated`. La limpieza de los avisos de más de 90 días (CA12) no entra en el Sprint 3.
 
 ## Detalle del catálogo (US-24 / T24-1)
 

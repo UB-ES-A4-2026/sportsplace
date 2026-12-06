@@ -3,7 +3,7 @@ import { aAviso, COLUMNAS_AVISO } from '../services/avisos.js';
 import { databaseUnavailable } from './centros.js';
 
 // E09 · US-116 (T116-1): avisos del centro de la sesión (tabla de
-// 20261203120000_crear_avisos.sql). Solo accede la API; los avisos los crean
+// 20261207090000_crear_avisos.sql). Solo accede la API; los avisos los crean
 // las otras historias con crearAviso (services/avisos.js).
 
 // CA15: un aviso de otro centro responde igual que uno inexistente.
