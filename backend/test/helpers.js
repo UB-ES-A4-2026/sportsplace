@@ -22,6 +22,13 @@ export function postJson(url, body, headers = {}) {
   });
 }
 
+// US-83: fila que devuelve el INSERT de crearAviso en los dobles de la base de
+// datos de pedidos (cada transición crea un aviso en su transacción).
+export const filaAviso = Object.freeze({
+  id: 'a0000000-0000-4000-8000-0000000000a1', tipo: 'pedido_nuevo', texto: 'Aviso de prueba.',
+  enlace: '/pedidos/b0000000-0000-4000-8000-000000000002', leido_en: null, creado_en: '2026-12-07T10:00:00.000Z',
+});
+
 export const usuarioConfirmado = { id: 'u1', email: 'centro@example.com', email_confirmado: true };
 export const sesion = { access_token: 'access-1', refresh_token: 'refresh-1', expires_at: 1760000000 };
 

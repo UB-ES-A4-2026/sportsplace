@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createPedidosRepository } from '../src/repositories/pedidos.js';
 import { aPedido } from '../src/services/serializar-pedido.js';
 import { comprobarTransicion } from '../src/services/transiciones-pedido.js';
-import { postJson, startApi } from './helpers.js';
+import { filaAviso, postJson, startApi } from './helpers.js';
 
 // T42-1 (#247): US-80 (marcar como cobrado) y US-42 (confirmar la recepción).
 // Las acciones con el serializador y la API con un doble de la base de datos.
@@ -156,6 +156,7 @@ test('US-42 CA4 y CA11: el comprador confirma la recepción → 200 con estado r
     [detalle({}, GRACIA)],
     [{ id: PEDIDO }],
     [detalle({ estado: 'recibido', recibido_en: RECIBIDO_EN }, GRACIA)],
+    [filaAviso],
   );
   const respuesta = await llamar('recibir', 'token-gracia');
   assert.equal(respuesta.status, 200);
@@ -174,7 +175,7 @@ test('US-42 CA3: se confirma igual con la venta cobrada o sin cobrar y en una do
   const casos = [{ pagado_en: PAGADO_EN }, {}, donacion];
   const { llamar } = await escenario(t, ...casos.flatMap((cambios) => [
     [detalle(cambios, GRACIA)], [{ id: PEDIDO }],
-    [detalle({ ...cambios, estado: 'recibido', recibido_en: RECIBIDO_EN }, GRACIA)],
+    [detalle({ ...cambios, estado: 'recibido', recibido_en: RECIBIDO_EN }, GRACIA)], [filaAviso],
   ]));
   for (const cambios of casos) {
     const respuesta = await llamar('recibir', 'token-gracia');
