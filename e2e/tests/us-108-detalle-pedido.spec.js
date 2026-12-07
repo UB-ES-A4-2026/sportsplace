@@ -8,8 +8,8 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, boton, cambiarDeCuenta, datosCentro, estadoDelPedido, getPedido, hayGetPedido, hayPantallaPedido,
-  hayTablaPedidos, insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, abrirPedido, boton, cambiarDeCuenta, datosCentro, estadoDelPedido, getPedido, insertarAnuncio,
+  insertarPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 
 const SIN_ACCESO = 'Este pedido no existe o no tienes acceso.';
@@ -34,7 +34,6 @@ test.afterAll(async () => {
 });
 
 async function nuevoPedido(cambios = {}, { anuncio = A1, estadoAnuncio = 'activo' } = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   const anuncioId = await insertarAnuncio(db, {
     centro_id: centros.a.id, ...anuncio, estado: estadoAnuncio,
     retirado_en: estadoAnuncio === 'retirado' ? new Date().toISOString() : null,
@@ -47,7 +46,6 @@ async function nuevoPedido(cambios = {}, { anuncio = A1, estadoAnuncio = 'activo
 }
 
 async function conApi(request, cuentas) {
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
   return {
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
@@ -56,7 +54,7 @@ async function conApi(request, cuentas) {
 
 async function alPedido(page, cuentas, id, email = cuentas.centroB) {
   await entrar(page, email, cuentas.password);
-  expect(await hayPantallaPedido(page, id), 'pantalla /pedidos/:id (T32-5)').toBe(true);
+  await abrirPedido(page, id);
 }
 
 // ---------------------------------------------------------------- flujos e2e

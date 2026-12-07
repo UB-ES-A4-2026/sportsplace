@@ -7,10 +7,9 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, cambiarDeCuenta, campoMensaje, campoUnidades, columnasDe,
-  contarEnvios, cuerpoPedido, datosCentro, estadoDelPedido, estaEnPantallaPedido, hayBotonPedir, hayFormularioPedir,
-  hayPostPedidos, hayTablaPedidos, idDeUrl, insertarAnuncio, insertarPedido, pedidosDe, postPedido, retirarAnuncios,
-  tokenDe,
+  A1, A2, INEXISTENTE, abrirDetalleConPedir, abrirFormularioPedir, anuncio, autorizacion, boton, cambiarDeCuenta,
+  campoMensaje, campoUnidades, columnasDe, contarEnvios, cuerpoPedido, datosCentro, estadoDelPedido,
+  estaEnPantallaPedido, idDeUrl, insertarAnuncio, insertarPedido, pedidosDe, postPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 
 const NO_DISPONIBLE_PEDIDOS = 'Este anuncio no está disponible para pedidos.';
@@ -29,7 +28,7 @@ test.beforeAll(async ({ cuentas }) => {
     b: await datosCentro(db, cuentas.centroB),
     tercero: await datosCentro(db, cuentas.sinConfirmar),
   };
-  if (await hayTablaPedidos(db)) columnas = await columnasDe(db, 'pedidos');
+  columnas = await columnasDe(db, 'pedidos');
 });
 
 test.afterAll(async () => {
@@ -46,15 +45,13 @@ async function nuevoAnuncio(cambios = {}) {
 
 // Comprueba que la API de pedidos está en la rama y devuelve el token de B.
 async function conApi(request, cuentas) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   const token = await tokenDe(request, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayPostPedidos(request, token)), 'POST /api/pedidos (T32-2) aún no está en esta rama.');
   return token;
 }
 
 async function alFormulario(page, cuentas, anuncioId) {
   await entrar(page, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayFormularioPedir(page, anuncioId)), 'El formulario /anuncios/:id/pedir (T32-4) aún no está en esta rama.');
+  await abrirFormularioPedir(page, anuncioId);
 }
 
 // La forma de pago (US-35) y la entrega (US-40) se piden en el mismo formulario: si ya están, se rellenan.
@@ -71,7 +68,7 @@ test('US-32 · E2E-1 · venta, camino feliz', async ({ page, request, cuentas })
   await conApi(request, cuentas);
   const a1 = await nuevoAnuncio();
   await entrar(page, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayBotonPedir(page, a1)), '«Pedir» en el detalle del anuncio (T32-4) aún no está en esta rama.');
+  await abrirDetalleConPedir(page, a1);
 
   await boton(page, 'Pedir').click();
   await expect(page).toHaveURL(`/anuncios/${a1}/pedir`);
@@ -186,7 +183,7 @@ test('US-32 · E2E-5 · pedido duplicado y anuncio propio', async ({ page, reque
   await entrar(page, cuentas.centroB, cuentas.password);
   await page.goto(`/anuncios/${a1}`);
   const aviso = page.getByText(YA_PENDIENTE);
-  test.skip(!(await aviso.waitFor({ timeout: 5_000 }).then(() => true, () => false)), 'Los estados de «Pedir» (T32-4) aún no están en esta rama.');
+  await expect(aviso).toBeVisible();
   await expect(boton(page, 'Pedir')).toHaveCount(0);
   await boton(page, 'Ver mi pedido').click();
   await expect(page).toHaveURL(`/pedidos/${pedido.id}`);
@@ -209,7 +206,7 @@ test('US-32 · CA1, CA2 y CA4 · «Pedir» solo en anuncios activos de otro cent
   const activo = await nuevoAnuncio();
   const reservado = await nuevoAnuncio({ estado: 'reservado' });
   await entrar(page, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayBotonPedir(page, activo)), '«Pedir» en el detalle del anuncio (T32-4) aún no está en esta rama.');
+  await abrirDetalleConPedir(page, activo);
 
   await boton(page, 'Pedir').click();
   await expect(page).toHaveURL(`/anuncios/${activo}/pedir`);
@@ -224,7 +221,7 @@ test('US-32 · CA4 · sin sesión, /pedir lleva a entrar y vuelve', async ({ pag
   await conApi(request, cuentas);
   const a1 = await nuevoAnuncio();
   await entrar(page, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayFormularioPedir(page, a1)), 'El formulario /anuncios/:id/pedir (T32-4) aún no está en esta rama.');
+  await abrirFormularioPedir(page, a1);
   await page.context().clearCookies();
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
 
@@ -475,14 +472,13 @@ test('US-32 · CA23 · el detalle del anuncio trae mi_pedido_pendiente_id', asyn
     }
     return null;
   };
-  test.skip(!(await detalle()), 'mi_pedido_pendiente_id (T32-2) aún no está en el detalle del anuncio.');
+  expect(await detalle(), 'el detalle del anuncio trae mi_pedido_pendiente_id').not.toBeNull();
   expect((await detalle()).mi_pedido_pendiente_id).toBeNull();
   const { pedido } = await (await postPedido(request, token, cuerpoPedido(a1, { columnas }))).json();
   expect((await detalle()).mi_pedido_pendiente_id).toBe(pedido.id);
 });
 
 test('US-32 · CA24 · checks e índice único de la tabla pedidos', async () => {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   const a1 = await nuevoAnuncio();
   const base = { anuncioId: a1, compradorId: centros.b.id, vendedorId: centros.a.id };
   const falla = (cambios) => expect(insertarPedido(db, { ...base, ...cambios })).rejects.toThrow();
