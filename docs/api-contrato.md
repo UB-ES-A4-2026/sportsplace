@@ -977,7 +977,7 @@ en su E2E.
   La colección admite `GET, POST`; `no-leidas`, `GET`; `:id/leida`, `POST`.
 - Todas las respuestas conservan `Cache-Control: no-store`.
 
-CA15: `20261206090000_conversaciones_indices_bandeja.sql` añade los índices por
+CA15: `20261129090000_conversaciones_indices_bandeja.sql` añade los índices por
 `(centro_comprador_id, ultimo_mensaje_en DESC NULLS LAST)` y
 `(centro_vendedor_id, ultimo_mensaje_en DESC NULLS LAST)`. Las marcas nullable
 `timestamptz` ya existen desde T28-1 y no se vuelven a crear. Su aplicación al
