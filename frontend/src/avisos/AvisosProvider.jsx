@@ -75,9 +75,13 @@ export default function AvisosProvider({ activo, children }) {
     const { id } = aviso;
     actualizar((anterior) => alPulsarAviso(anterior, id));
     leerAviso(id)
-      .then(() => actualizar((anterior) => alLeerAviso(anterior, id)))
+      .then(() => {
+        // Un contador pedido mientras tanto puede contar ya la lectura o no: se pide otro, que seguro la cuenta.
+        actualizar((anterior) => alLeerAviso(anterior, id));
+        refrescar();
+      })
       .catch(() => actualizar((anterior) => alFallarLectura(anterior, id)));
-  }, [activo, actualizar]);
+  }, [activo, actualizar, refrescar]);
 
   // CA9: «Marcar todos como leídos». Si falla, el error llega a quien lo ha pulsado.
   const leerTodos = useCallback(async () => {
