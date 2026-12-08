@@ -152,7 +152,8 @@ export function datosDeEntrega(pedido) {
 export function lineasDelHistorial(pedido) {
   const lineas = [];
   if (pedido.creado_en) lineas.push({ tipo: 'pendiente', texto: `Pedido el ${formatearFechaHora(pedido.creado_en)}` });
-  if (pedido.respondido_en && ['aceptado', 'recibido'].includes(pedido.estado)) {
+  // Un pedido aceptado y después cancelado (US-39) conserva su «Aceptado el …» antes del «Cancelado el …».
+  if (pedido.respondido_en && ['aceptado', 'recibido', 'cancelado'].includes(pedido.estado)) {
     lineas.push({ tipo: 'aceptado', texto: `Aceptado el ${formatearFechaHora(pedido.respondido_en)}` });
   }
   if (pedido.respondido_en && pedido.estado === 'rechazado') {
