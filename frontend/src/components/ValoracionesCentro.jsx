@@ -50,7 +50,7 @@ export default function ValoracionesCentro({ centroId }) {
     <section id={ID_SECCION} ref={seccion} className="perfil-bloque valoraciones" aria-labelledby="titulo-valoraciones"
       aria-busy={!actual || undefined}>
       <h2 id="titulo-valoraciones">
-        <span className="perfil-bloque-icono valoraciones-icono" aria-hidden="true"><Star size={20} strokeWidth={2.6} /></span>
+        <span className="perfil-bloque-icono" aria-hidden="true"><Star size={20} strokeWidth={2.6} /></span>
         {TEXTOS.titulo}
       </h2>
 

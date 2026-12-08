@@ -10,7 +10,6 @@
 /* /centros/:id#valoraciones: un bloque más de la columna de la izquierda, como «Sobre nosotros» y «Contacto». */
 .valoraciones { scroll-margin-top: calc(var(--cabecera-alto, 83px) + 16px); }
 .valoraciones p { margin: 0; }
-.valoraciones-icono { color: var(--s2-naranja-700); background: var(--s2-amarillo-50); }
 
 /* Resumen: «4,3» grande, las estrellas y «12 valoraciones». */
 .valoraciones-resumen { display: flex; align-items: center; gap: 14px; }
