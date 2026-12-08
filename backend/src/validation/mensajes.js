@@ -60,3 +60,16 @@ export function validarCursor(query) {
   if (query.despues !== undefined) return { despues: query.despues.toLowerCase() };
   return {};
 }
+
+// US-65 CA3 y CA12: un rol desconocido equivale a «Todas».
+export function validarBandejaConversaciones(query) {
+  const rol = ['comprador', 'vendedor'].includes(query.rol) ? query.rol : 'todas';
+  let pagina = 1;
+  if (query.pagina !== undefined) {
+    pagina = typeof query.pagina === 'string' && /^\d+$/.test(query.pagina) ? Number(query.pagina) : NaN;
+    if (!Number.isSafeInteger(pagina) || pagina < 1) {
+      throw datosInvalidos({ pagina: 'La página debe ser un número mayor que 0.' });
+    }
+  }
+  return { rol, pagina };
+}
