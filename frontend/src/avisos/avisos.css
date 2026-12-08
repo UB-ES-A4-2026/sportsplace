@@ -1,0 +1,71 @@
+/* US-116 (T116-3): campana de avisos de la cabecera, su panel y las filas de aviso (también de /avisos), con los tokens
+   del diseño con vida (#361). La campana sigue a «Mensajes»: botón de 48 px con radio 14 y la insignia roja arriba a
+   la derecha. */
+@import '../diseno/tokens.css';
+
+/* ---------------------------------------------------------------- campana */
+.cabecera .campana { position: relative; flex: none; }
+.cabecera .campana-boton {
+  --pisada: 0 0 transparent;
+  position: relative; display: grid; place-items: center; width: 48px; height: 48px; margin: 0; padding: 0;
+  border: 0; border-radius: var(--s2-radio); color: var(--s2-tinta); background: none; cursor: pointer;
+  transition: background-color 160ms var(--s2-curva), color 160ms var(--s2-curva);
+}
+.cabecera .campana-boton:hover { color: var(--s2-tinta); background: var(--s2-linea-2); }
+.cabecera .campana-boton[aria-expanded='true'] { color: var(--s2-teal-800); background: var(--s2-teal-100); }
+/* CA1: insignia roja arriba a la derecha (blanco sobre el rojo de peligro: 6,5:1). */
+.cabecera .campana-insignia {
+  position: absolute; top: 2px; right: 0; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px;
+  border-radius: var(--s2-radio-etiqueta); color: #fff; background: var(--s2-peligro); box-shadow: 0 0 0 2px var(--s2-superficie);
+  font-size: 13px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- panel (360 px, anclado a la campana) */
+.cabecera .campana-panel {
+  position: absolute; top: calc(100% + 10px); right: -8px; z-index: 10; display: grid; gap: 4px; width: 360px;
+  max-width: calc(100vw - 32px); padding: 12px; border: 2px solid var(--s2-linea); border-radius: var(--s2-radio-l);
+  color: var(--s2-tinta); background: var(--s2-superficie); box-shadow: var(--s2-sombra-flota);
+  animation: campana-aparece 180ms var(--s2-curva);
+}
+.campana-panel-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 4px 6px; }
+.campana-panel-cabecera h2 { margin: 0; font-size: 20px; font-weight: 900; line-height: 1.2; }
+.cabecera .campana-marcar {
+  --pisada: 0 0 transparent;
+  min-height: var(--s2-toque); margin: 0; padding: 0 10px; border: 0; border-radius: var(--s2-radio-s);
+  color: var(--s2-teal-700); background: none; font: inherit; font-size: 15px; font-weight: 900;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.cabecera .campana-marcar:hover { color: var(--s2-teal-800); background: var(--s2-teal-50); }
+.campana-panel-estado { margin: 0; padding: 14px 8px; color: var(--s2-gris); font-size: 16px; font-weight: 800; }
+.campana-panel-error { color: var(--s2-peligro); }
+.campana-lista { max-height: min(60vh, 440px); overflow-y: auto; }
+.campana-panel-pie { padding-top: 6px; border-top: 2px solid var(--s2-linea-2); text-align: center; }
+.cabecera .campana-panel-pie a {
+  display: inline-flex; align-items: center; justify-content: center; min-height: var(--s2-toque); padding: 0 12px;
+  border-radius: var(--s2-radio-s); color: var(--s2-teal-700); font-size: 16px; font-weight: 900;
+}
+.cabecera .campana-panel-pie a:hover { background: var(--s2-teal-50); }
+
+/* ---------------------------------------------------------------- filas de aviso (panel y /avisos) */
+.avisos-lista { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.aviso-fila { margin: 0; padding: 0; }
+.avisos-lista .aviso-enlace {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr); grid-template-areas: 'punto texto' '. fecha';
+  column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 12px; border-radius: var(--s2-radio);
+  color: var(--s2-tinta); background: var(--s2-superficie); text-decoration: none;
+  transition: background-color 160ms var(--s2-curva);
+}
+.avisos-lista .aviso-enlace:hover { color: var(--s2-tinta); background: var(--s2-fondo-2); }
+.aviso-fila-sin-leer .aviso-enlace { background: var(--s2-teal-50); }
+.avisos-lista .aviso-fila-sin-leer .aviso-enlace:hover { background: var(--s2-teal-100); }
+.aviso-punto { grid-area: punto; display: block; width: 12px; height: 12px; border-radius: 50%; }
+.aviso-fila-sin-leer .aviso-punto { background: var(--s2-estado-recibido-punto, #2563eb); }
+/* Panel, punto 2: texto en negrita si no está leído. */
+.aviso-texto { grid-area: texto; font-size: 16px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.aviso-fila-sin-leer .aviso-texto { font-weight: 900; }
+.aviso-fecha { grid-area: fecha; color: var(--s2-gris); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+@keyframes campana-aparece { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .cabecera .campana-panel { animation: none; }
+}
