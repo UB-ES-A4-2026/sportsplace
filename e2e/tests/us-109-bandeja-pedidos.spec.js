@@ -11,7 +11,7 @@ import {
 } from '../pedidos.js';
 import {
   abrirBandeja, anuncioConPedido, cambiarEstado, contadorPedidos, enlacePedidosCabecera, errorDe, listaPedidos,
-  pedidosComo, pendientesRecibidos, pestana, tokenSinConfirmar,
+  pedidosComo, pendientesRecibidos, pestana,
 } from '../pedidos-respuesta.js';
 
 const VACIO_RECIBIDOS = 'Todavía no has recibido pedidos. Cuando otro centro pida tu material, aparecerá aquí.';
@@ -294,12 +294,10 @@ test('US-109 · CA13 · nunca aparecen pedidos de terceros', async ({ request, c
   expect(rows[0].n).toBe(0);
 });
 
-test('US-109 · CA14 · sesión y email confirmado', async ({ request, cuentas }) => {
+test('US-109 · CA14 · sin sesión, 401', async ({ request, cuentas }) => {
   await conApi(request, cuentas);
   await errorDe(await listaPedidos(request, null, { rol: 'recibidos' }), 401, 'NO_AUTENTICADO');
   await errorDe(await contadorPedidos(request, null), 401, 'NO_AUTENTICADO');
-  const token = await tokenSinConfirmar(request, cuentas);
-  test.skip(!token, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await listaPedidos(request, token, { rol: 'recibidos' }), 403, 'EMAIL_NO_CONFIRMADO');
-  await errorDe(await contadorPedidos(request, token), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-lista.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });

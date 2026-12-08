@@ -1,8 +1,7 @@
 // T33-6 · E2E de US-33 (aceptar un pedido que recibo). Casos: docs/especificacion/E06 (US-33).
 // Los pedidos se insertan en la BD como pendientes: B pide 4 balones de A1 a A. Para el tercero (404),
-// A mira un pedido entre el centro sin confirmar (comprador) y B (vendedor). Los casos se omiten mientras
-// no estén en la rama la tabla `pedidos` (T32-1), `POST /api/pedidos/:id/aceptar` (T33-2),
-// `GET /api/pedidos/:id` (T32-3), la pantalla `/pedidos/:id` (T32-5) o sus botones (T33-5).
+// A mira un pedido entre el centro sin confirmar (comprador) y B (vendedor). Ningún caso se omite por
+// detección de pieza (#370).
 // CA11 simula la cancelación de US-39 (otro sprint) cambiando el estado en la BD.
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
@@ -12,7 +11,7 @@ import {
 } from '../pedidos.js';
 import {
   SIN_PERMISO, TRANSICION, aceptar, aLaVez, anuncioConPedido, cambiarEstado, contadorPedidos, errorDe, pedido,
-  telefonoDe, tokenSinConfirmar,
+  telefonoDe,
 } from '../pedidos-respuesta.js';
 
 const DIALOGO = '¿Aceptar el pedido?';
@@ -221,13 +220,12 @@ test('US-33 · CA6 · la API responde el pedido aceptado', async ({ request, cue
   expect(respuesta.comprador).toHaveProperty('telefono');
 });
 
-test('US-33 · CA7 · sesión y email confirmado', async ({ request, cuentas }) => {
+test('US-33 · CA7 · sin sesión, 401', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
   await conApi(request, cuentas);
   await errorDe(await aceptar(request, null, id), 401, 'NO_AUTENTICADO');
-  const token = await tokenSinConfirmar(request, cuentas);
-  test.skip(!token, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await aceptar(request, token, id), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-responder.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
   expect((await pedido(db, id)).estado).toBe('pendiente');
 });
 
