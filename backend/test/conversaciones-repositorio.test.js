@@ -6,8 +6,8 @@ import {
 
 // US-28 (T28-2): repositorio de conversaciones con un doble de la base de datos.
 // `responder(sql, values)` devuelve las filas de cada consulta según su SQL.
-const CENTRO_B = 'centro-b';
-const CENTRO_A = 'centro-a';
+const CENTRO_B = '9e8d7c6b-5a49-4382-9716-05f4e3d2c1b0';
+const CENTRO_A = '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8';
 const ANUNCIO = '6b1f0c1e-2a4d-4c7e-9f53-0d2b7c1a9e10';
 const CONVERSACION = '0f4e5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b';
 const urlFoto = (ruta) => `https://proyecto.supabase.co/storage/v1/object/public/anuncios/${ruta}`;
@@ -76,6 +76,9 @@ function base(cambios = {}) {
   };
   return (sql) => {
     if (sql.startsWith('SELECT id FROM public.centros')) return respuestas.centro;
+    if (sql.startsWith('SELECT nombre FROM public.centros')) return [{ nombre: 'Club Bàsquet Gràcia' }];
+    if (sql.startsWith('INSERT INTO public.avisos')) return [{ id: 'aviso-1', tipo: 'mensaje_nuevo',
+      texto: 'Aviso', enlace: `/mensajes/${CONVERSACION}`, leido_en: null, creado_en: new Date() }];
     if (sql.startsWith('SELECT id, centro_id, estado FROM public.anuncios')) return respuestas.anuncio;
     if (sql.includes('pg_advisory_xact_lock')) return [{}];
     if (sql.includes('AS recientes')) return respuestas.recientes;
@@ -98,6 +101,54 @@ async function rechaza(promesa, status, code) {
 }
 
 const sqls = (db) => db.log.map((entrada) => entrada.sql);
+
+test('US-47 CA7: si falla crear el aviso, crear conversación y mensaje revierte la transacción', async () => {
+  const db = fakeDatabase(base());
+  const query = db.query;
+  db.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.startsWith('INSERT INTO public.avisos')) throw Object.assign(new Error('fallo controlado'), { code: '08006' });
+    return result;
+  };
+  await rechaza(createConversacionesRepository(db).crear('usuario-b', { anuncioId: ANUNCIO, texto: 'Hola' }), 503, 'BASE_DATOS_NO_DISPONIBLE');
+  assert.ok(sqls(db).some((sql) => sql.startsWith('INSERT INTO public.mensajes')));
+  assert.equal(sqls(db).at(-1), 'ROLLBACK');
+});
+
+test('US-47 CA7: fallo de integridad del aviso al responder produce 500 y ROLLBACK', async () => {
+  const db = fakeDatabase(base());
+  const query = db.query;
+  db.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.startsWith('INSERT INTO public.avisos')) throw Object.assign(new Error('fallo controlado'), { code: '23514' });
+    return result;
+  };
+  await rechaza(createConversacionesRepository(db).enviar('usuario-b', CONVERSACION, { texto: 'Hola' }), 500, 'ERROR_INTERNO');
+  assert.equal(sqls(db).at(-1), 'ROLLBACK');
+});
+
+test('US-47 CA6: un fallo al marcar leído hace fallar el GET y revierte su transacción', async () => {
+  const db = fakeDatabase(base());
+  const query = db.query;
+  db.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.startsWith('UPDATE public.avisos')) throw Object.assign(new Error('fallo controlado'), { code: '08006' });
+    return result;
+  };
+  await rechaza(createConversacionesRepository(db).obtener('usuario-b', CONVERSACION), 503, 'BASE_DATOS_NO_DISPONIBLE');
+  assert.equal(sqls(db).at(-1), 'ROLLBACK');
+});
+
+test('US-47 CA6: una conversación ajena o cursor de otra conversación no marca avisos', async () => {
+  const ajeno = fakeDatabase(base({ conversacion: [] }));
+  await rechaza(createConversacionesRepository(ajeno).obtener('usuario-b', CONVERSACION), 404, 'NO_ENCONTRADO');
+  const cursorAjeno = fakeDatabase(base());
+  await rechaza(createConversacionesRepository(cursorAjeno).obtener('usuario-b', CONVERSACION, { antes: 'otro' }), 400, 'DATOS_INVALIDOS');
+  for (const db of [ajeno, cursorAjeno]) {
+    assert.equal(sqls(db).some((sql) => sql.startsWith('UPDATE public.avisos')), false);
+    assert.equal(sqls(db).at(-1), 'ROLLBACK');
+  }
+});
 
 test('CA23 y CA24: objetos conversacion y mensaje', () => {
   assert.deepEqual(aConversacion(filaConversacion, CENTRO_B, urlFoto), {
