@@ -89,11 +89,12 @@ test('las peticiones colgadas tienen un límite y el error final no expone su co
   }), (error) => /dentro del plazo/.test(error.message) && !error.message.includes('detalle remoto'));
 });
 
-test('el dispatcher manda el SHA desplegable a una ref diferente y sin credenciales en el body', async () => {
-  for (const dispatchStatus of [200, 204]) {
+test('el dispatcher manda main o staging a una ref diferente y sin credenciales en el body', async () => {
+  for (const [dispatchStatus, deploymentBranch] of [[200, 'main'], [204, 'staging']]) {
     const calls = [];
     await dispatchRenderSmoke({
       repository: 'UB-ES-A4-2026/sportsplace', commit,
+      deploymentBranch,
       runnerRef: 'chore/T12-6-smoke-render-automatico', token: 'temporary-test-token',
       fetchImpl: async (endpoint, options) => {
         calls.push({ endpoint, options });
@@ -104,7 +105,7 @@ test('el dispatcher manda el SHA desplegable a una ref diferente y sin credencia
     assert.equal(calls.length, 2);
     assert.equal(calls[1].options.method, 'POST');
     assert.deepEqual(JSON.parse(calls[1].options.body), {
-      ref: 'chore/T12-6-smoke-render-automatico', inputs: { expected_sha: commit },
+      ref: 'chore/T12-6-smoke-render-automatico', inputs: { expected_sha: commit, deployment_branch: deploymentBranch },
     });
     assert.ok(!calls[1].options.body.includes('temporary-test-token'));
   }
@@ -115,6 +116,7 @@ test('impide un smoke sobre el propio SHA que Render espera y falla si GitHub lo
     let calls = 0;
     await assert.rejects(dispatchRenderSmoke({
       repository: 'UB-ES-A4-2026/sportsplace', commit,
+      deploymentBranch: 'main',
       runnerRef: 'chore/T12-6-smoke-render-automatico', token: 'temporary-test-token',
       fetchImpl: async () => {
         calls++;
@@ -123,5 +125,30 @@ test('impide un smoke sobre el propio SHA que Render espera y falla si GitHub lo
       },
     }));
     assert.equal(calls, refSha === commit ? 1 : 2);
+  }
+});
+
+test('#394: rechaza ramas sin despliegue, SHA inválido y ref insegura antes de acceder a GitHub', async () => {
+  for (const overrides of [{ deploymentBranch: 'dev' }, { deploymentBranch: undefined },
+    { deploymentBranch: 'main\nstaging' }, { commit: 'abc1234' }, { commit: `${commit}\n` },
+    { runnerRef: 'main' }, { runnerRef: 'chore/T12-6-runner\n' }, { token: '' },
+  ]) {
+    let calls = 0;
+    await assert.rejects(dispatchRenderSmoke({ repository: 'UB-ES-A4-2026/sportsplace', commit,
+      deploymentBranch: 'main', runnerRef: 'chore/T12-6-smoke-produccion', token: 'test', ...overrides,
+      fetchImpl: async () => { calls++; throw new Error('No debe acceder a red.'); },
+    }));
+    assert.equal(calls, 0);
+  }
+});
+
+test('#394: no programa el smoke si no existe el runner o GitHub devuelve un SHA inválido', async () => {
+  for (const response of [new Response(null, { status: 404 }), Response.json({ object: { sha: 'abc' } })]) {
+    let calls = 0;
+    await assert.rejects(dispatchRenderSmoke({ repository: 'UB-ES-A4-2026/sportsplace', commit,
+      deploymentBranch: 'staging', runnerRef: 'chore/T12-6-smoke-produccion', token: 'test',
+      fetchImpl: async () => { calls++; return response; },
+    }));
+    assert.equal(calls, 1);
   }
 });
