@@ -18,7 +18,9 @@ import { iconoCategoria } from '../diseno/iconosDeporte.js';
 import { inicialesDe } from '../utilidades/iniciales.js';
 import Aviso from './Aviso.jsx';
 import BarrasEstado from './BarrasEstado.jsx';
+import { llevaCorazon } from '../favoritos/favoritos.js';
 import BotonEscribirAlCentro from './BotonEscribirAlCentro.jsx';
+import BotonFavorito from './BotonFavorito.jsx';
 import GaleriaDetalle from './GaleriaDetalle.jsx';
 
 // US-24 T24-2: vista de un anuncio de otro centro en /anuncios/:id (respuesta de GET /api/catalogo/:id).
@@ -89,6 +91,10 @@ export default function DetalleOtroCentro({ anuncio }) {
               <BloquePedir accion={accionDePedir(anuncio)} />
               {/* US-28 CA1-CA2: esta vista solo se pinta para anuncios activos o reservados de otro centro. */}
               {botones.escribir.habilitado && <BotonEscribirAlCentro anuncioId={anuncio.id} />}
+              {/* US-25: el corazón, con su texto, junto a los botones. Los anuncios propios no lo llevan (CA5). */}
+              {llevaCorazon(anuncio) && (
+                <BotonFavorito anuncioId={anuncio.id} esFavorito={anuncio.es_favorito} onAviso={setAviso} conTexto />
+              )}
             </div>
 
             <section className="detalle-centro" aria-labelledby="titulo-centro">

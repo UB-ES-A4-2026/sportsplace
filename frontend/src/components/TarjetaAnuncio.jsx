@@ -1,4 +1,4 @@
-import { Clock3, ImageOff, MapPin } from 'lucide-react';
+import { Ban, Clock3, ImageOff, MapPin } from 'lucide-react';
 import { Link } from 'react-router';
 import { DEPORTES, etiquetaDe } from '../anuncios/valores.js';
 import { MODALIDADES } from '../catalogo/filtros.js';
@@ -7,19 +7,39 @@ import {
 } from '../catalogo/tarjeta.js';
 import { CirculoDeporte } from '../diseno/IconoDeporte.jsx';
 import { coloresDeporte, iconoCategoria } from '../diseno/iconosDeporte.js';
+import { TEXTOS as TEXTOS_FAVORITOS, llevaCorazon } from '../favoritos/favoritos.js';
 import BarrasEstado from './BarrasEstado.jsx';
+import BotonFavorito from './BotonFavorito.jsx';
 import '../catalogo/catalogo.css';
 
 // US-96 (T21-4): tarjeta de anuncio del catálogo. Todo el bloque es un enlace a la ficha (CA3). De arriba abajo, como
 // en la especificación: foto 4:3 (o «Sin foto») con «Reservado» si está reservado, título, precio, estado del material
 // y unidades, centro y localidad, y fecha de publicación. Diseño con vida (#361, mockup de Lucía): tarjeta blanca con
 // borde, la modalidad en una pastilla sobre la foto, el precio grande y un pie con el centro.
-export default function TarjetaAnuncio({ anuncio }) {
+//
+// US-25 (T25-2): con `onAviso`, la tarjeta lleva el corazón de favorito arriba a la derecha de la foto. Va al lado del
+// enlace y no dentro, para que pulsarlo no abra el detalle (CA3). Con `noDisponible` (en /favoritos, CA7), la foto va
+// en gris con «Ya no está disponible» y la tarjeta no es un enlace.
+export default function TarjetaAnuncio({ anuncio, onAviso, onCambiado, noDisponible = false }) {
+  const tarjeta = noDisponible
+    ? <div className="tarjeta-anuncio tarjeta-anuncio-no-disponible"><ContenidoTarjeta anuncio={anuncio} noDisponible /></div>
+    : <Link to={`/anuncios/${anuncio.id}`} className="tarjeta-anuncio"><ContenidoTarjeta anuncio={anuncio} /></Link>;
+  if (!onAviso || !llevaCorazon(anuncio)) return tarjeta;
+  return (
+    <div className="tarjeta-con-favorito">
+      {tarjeta}
+      <BotonFavorito anuncioId={anuncio.id} esFavorito={anuncio.es_favorito} onAviso={onAviso} onCambiado={onCambiado} />
+    </div>
+  );
+}
+
+function ContenidoTarjeta({ anuncio, noDisponible = false }) {
   const { importe, sufijo } = partesPrecio(anuncio);
   const { nombre, localidad } = anuncio.centro;
   return (
-    <Link to={`/anuncios/${anuncio.id}`} className="tarjeta-anuncio">
-      <FotoTarjeta anuncio={anuncio} reservado={estaNoDisponible(anuncio) ? TEXTOS.noDisponible : null} />
+    <>
+      <FotoTarjeta anuncio={anuncio} reservado={estaNoDisponible(anuncio) ? TEXTOS.noDisponible : null}
+        noDisponible={noDisponible} />
       <div className="tarjeta-cuerpo">
         {/* El deporte solo si la API lo trae (GET /api/catalogo no lo incluye en US-96 CA16). */}
         {anuncio.deporte && <p className="tarjeta-deporte">{etiquetaDe(DEPORTES, anuncio.deporte)}</p>}
@@ -39,13 +59,13 @@ export default function TarjetaAnuncio({ anuncio }) {
           <p className="tarjeta-fecha">{textoPublicado(anuncio.publicado_en)}</p>
         </div>
       </div>
-    </Link>
+    </>
   );
 }
 
 // Zona de la foto, compartida con la tarjeta del perfil de un centro (US-10): la foto principal o, sin foto, el círculo
 // del deporte (si se sabe) con «Sin foto» (US-96); encima, la modalidad y «Reservado» en pastillas.
-export function FotoTarjeta({ anuncio, reservado }) {
+export function FotoTarjeta({ anuncio, reservado, noDisponible = false }) {
   const tinte = anuncio.deporte ? { background: coloresDeporte(anuncio.deporte).tinte } : undefined;
   // Los balones y «Otros» llevan el icono de su deporte; el resto de categorías, el suyo (conos, porterías…).
   const icono = !anuncio.categoria || ['balones', 'otros'].includes(anuncio.categoria)
@@ -67,7 +87,11 @@ export function FotoTarjeta({ anuncio, reservado }) {
         <span className={donacion ? 'tarjeta-modalidad tarjeta-modalidad-donacion' : 'tarjeta-modalidad'}>
           {etiquetaDe(MODALIDADES, anuncio.modalidad)}
         </span>
-        {reservado && (
+        {noDisponible ? (
+          <span className="tarjeta-no-disponible tarjeta-ya-no-disponible">
+            <Ban size={14} strokeWidth={3} aria-hidden="true" />{TEXTOS_FAVORITOS.noDisponible}
+          </span>
+        ) : reservado && (
           <span className="tarjeta-no-disponible"><Clock3 size={14} strokeWidth={3} aria-hidden="true" />{reservado}</span>
         )}
       </span>
