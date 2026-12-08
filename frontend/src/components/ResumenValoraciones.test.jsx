@@ -31,13 +31,13 @@ describe('ResumenValoraciones (US-45, detalle del anuncio)', () => {
 
   test('sin id del centro, el resumen sin enlace', () => {
     const { container } = pintar({ valoracion_media: 4, total_valoraciones: 2 });
-    assert.equal(screen.queryByRole('link'), null);
+    assert.ok(screen.queryByRole('link') === null);
     assert.equal(container.textContent, '★ 4,0 (2 valoraciones)');
   });
 
   test('CA3: sin valoraciones, «Sin valoraciones» en gris y sin enlace', () => {
     const { container } = pintar({ id: 'c-1', valoracion_media: null, total_valoraciones: 0 });
-    assert.equal(screen.queryByRole('link'), null);
+    assert.ok(screen.queryByRole('link') === null);
     assert.equal(container.textContent, 'Sin valoraciones');
     assert.ok(container.querySelector('.detalle-centro-sin-valoraciones'));
   });
