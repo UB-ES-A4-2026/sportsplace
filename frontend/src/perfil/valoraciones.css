@@ -1,0 +1,8 @@
+/* US-45 (T45-2): valoraciones de un centro y su resumen, con los tokens del diseño con vida (#361). */
+
+/* Estrellas: el contorno gris y, encima, la estrella rellena recortada al ancho de su relleno (CA6). */
+.estrellas { display: inline-flex; flex: none; gap: 2px; vertical-align: middle; }
+.estrella { position: relative; display: inline-block; flex: none; color: var(--s2-naranja-500); }
+.estrella-fondo { display: block; color: var(--s2-linea); }
+.estrella-relleno { position: absolute; inset: 0 auto 0 0; display: block; overflow: hidden; white-space: nowrap; }
+.estrella-relleno svg { display: block; }
