@@ -15,7 +15,7 @@
 .cabecera .campana-boton[aria-expanded='true'] { color: var(--s2-teal-800); background: var(--s2-teal-100); }
 /* CA1: insignia roja arriba a la derecha (blanco sobre el rojo de peligro: 6,5:1). */
 .cabecera .campana-insignia {
-  position: absolute; top: 2px; right: 0; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px;
+  position: absolute; top: -2px; right: -6px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px;
   border-radius: var(--s2-radio-etiqueta); color: #fff; background: var(--s2-peligro); box-shadow: 0 0 0 2px var(--s2-superficie);
   font-size: 13px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums;
 }
@@ -64,6 +64,24 @@
 .aviso-texto { grid-area: texto; font-size: 16px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .aviso-fila-sin-leer .aviso-texto { font-weight: 900; }
 .aviso-fecha { grid-area: fecha; color: var(--s2-gris); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* «Avisos» junto a la campana: solo en el menú de móvil. */
+.cabecera .campana-texto { display: none; }
+
+/* Móvil y tabletas (la misma medida que «Menú» en cabecera.css): la campana va en la columna del menú como un enlace
+   más, con «Avisos» al lado y la insignia detrás; el panel se abre debajo, dentro de la columna, sin flotar. */
+@media (max-width: 1120px) {
+  .cabecera .menu.privado .campana { width: 100%; }
+  .cabecera .menu.privado .campana-boton {
+    display: flex; justify-content: flex-start; gap: 8px; width: 100%; height: auto; min-height: 52px; padding: 0 14px;
+    font-size: 17px; font-weight: 800;
+  }
+  .cabecera .menu.privado .campana-texto { display: inline; }
+  .cabecera .menu.privado .campana-insignia { position: static; box-shadow: none; }
+  .cabecera .menu.privado .campana-panel {
+    position: static; width: auto; max-width: none; margin-top: 6px; box-shadow: none; animation: none;
+  }
+}
 
 @keyframes campana-aparece { from { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) {

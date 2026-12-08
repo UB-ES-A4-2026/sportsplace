@@ -52,6 +52,8 @@ export default function CampanaAvisos() {
       <button ref={boton} type="button" className="campana-boton" aria-label={etiquetaCampana(noLeidos)}
         aria-expanded={abierto} aria-controls={idPanel} onClick={() => setAbierto((valor) => !valor)}>
         <Bell size={24} strokeWidth={2.4} aria-hidden="true" />
+        {/* En el menú de móvil la campana va en columna con los enlaces: allí se ve «Avisos» al lado (en escritorio, no). */}
+        <span className="campana-texto" aria-hidden="true">{TEXTOS.titulo}</span>
         {insignia && <span className="campana-insignia" aria-hidden="true">{insignia}</span>}
       </button>
       {abierto && <PanelAvisos id={idPanel} onCerrar={() => setAbierto(false)} />}
