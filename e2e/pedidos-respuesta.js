@@ -2,7 +2,7 @@
 // e2e/pedidos.js (T32-6): mismos papeles de la base común de E06 (A vende, B compra y el centro sin
 // confirmar hace de tercero) y mismos anuncios A1 y A2.
 import { expect } from './fixtures.js';
-import { autorizacion, boton, columnasDe, insertarAnuncio, insertarPedido } from './pedidos.js';
+import { autorizacion, columnasDe, insertarAnuncio, insertarPedido } from './pedidos.js';
 
 export const TRANSICION = 'El pedido ya no está en un estado que permita esta acción.';
 export const SIN_PERMISO = 'No puedes realizar esta acción en este pedido.';
@@ -135,34 +135,11 @@ export async function anuncioConPedido(db, creados, { vendedor, comprador, anunc
   return { id, anuncioId };
 }
 
-// Mientras la pieza no esté fusionada en la rama de la historia, sus casos se omiten con el motivo.
-// QA (T33-6) quita estas comprobaciones antes de la PR story → dev: allí todo tiene que ejecutarse.
-
-// T33-2: con la ruta, el comprador recibe 403 (o 400 si valida antes); sin ella, 404.
-export async function hayRuta(request, tokenComprador, pedidoId, accion) {
-  const res = await request.post(`/api/pedidos/${pedidoId}/${accion}`, { headers: autorizacion(tokenComprador), data: {} });
-  return res.status() !== 404;
-}
-
-// T33-1: con la ruta, la lista responde 200.
-export async function hayLista(request, token) {
-  return (await listaPedidos(request, token, { rol: 'recibidos' })).status() === 200;
-}
-
-export async function hayContador(request, token) {
-  return (await contadorPedidos(request, token)).status() === 200;
-}
-
+// #370: abre la bandeja y comprueba que está (antes, `hayBandeja` omitía el caso si faltaba).
 // T33-4: la pantalla `/pedidos` se titula «Pedidos».
-export async function hayBandeja(page) {
+export async function abrirBandeja(page) {
   await page.goto('/pedidos');
-  return page.getByRole('heading', { level: 1, name: 'Pedidos', exact: true })
-    .waitFor({ timeout: 5_000 }).then(() => true, () => false);
-}
-
-// T33-5: «Aceptar» y «Rechazar» en `/pedidos/:id` (la página ya abierta como vendedor de un pendiente).
-export async function hayBotonesVendedor(page) {
-  return boton(page, 'Rechazar').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  await expect(page.getByRole('heading', { level: 1, name: 'Pedidos', exact: true })).toBeVisible();
 }
 
 export function pestana(page, nombre) {

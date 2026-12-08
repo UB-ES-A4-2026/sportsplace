@@ -6,12 +6,12 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, estadoDelPedido, hayPantallaPedido,
-  hayPostPedidos, hayTablaPedidos, postPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, abrirPedido, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, estadoDelPedido,
+  postPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
   EXPLICA, LARGO, MOTIVOS_RECHAZO, SIN_PERMISO, SIN_STOCK, TRANSICION, aceptar, anuncioConPedido, cambiarEstado,
-  contarAcciones, errorDe, hayBotonesVendedor, hayRuta, pedido, rechazar, tokenSinConfirmar,
+  contarAcciones, errorDe, pedido, rechazar, tokenSinConfirmar,
 } from '../pedidos-respuesta.js';
 
 const DIALOGO = 'Rechazar el pedido';
@@ -37,27 +37,25 @@ test.afterAll(async () => {
 });
 
 async function nuevoPedido(cambios = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   return anuncioConPedido(db, creados, { vendedor: centros.a, comprador: centros.b, anuncio: A2, unidades: 10, ...cambios });
 }
 
-async function conApi(request, cuentas, pedidoId) {
+async function conApi(request, cuentas) {
   const tokens = {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
-  test.skip(!(await hayRuta(request, tokens.b, pedidoId, 'rechazar')), 'POST /api/pedidos/:id/rechazar (T33-2) aún no está en esta rama.');
   return tokens;
 }
 
 async function alPedido(page, cuentas, id, email = cuentas.centroA) {
   await entrar(page, email, cuentas.password);
-  test.skip(!(await hayPantallaPedido(page, id)), 'La pantalla /pedidos/:id (T32-5) aún no está en esta rama.');
+  await abrirPedido(page, id);
 }
 
 async function abrirDialogo(page, cuentas, id) {
   await alPedido(page, cuentas, id);
-  test.skip(!(await hayBotonesVendedor(page)), 'Aceptar y rechazar en /pedidos/:id (T33-5) aún no están en esta rama.');
+  await expect(boton(page, 'Rechazar')).toBeVisible();
   await boton(page, 'Rechazar').click();
   const ventana = page.getByRole('dialog').filter({ hasText: DIALOGO });
   await expect(ventana).toBeVisible();
@@ -82,7 +80,7 @@ async function salirYEntrarComo(page, cuentas, id, email) {
 
 test('US-79 · E2E-1 · el vendedor rechaza con motivo y el comprador lo ve', async ({ page, request, cuentas }) => {
   const { id, anuncioId } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   const ventana = await abrirDialogo(page, cuentas, id);
   const main = page.getByRole('main');
 
@@ -125,7 +123,7 @@ test('US-79 · E2E-1 · el vendedor rechaza con motivo y el comprador lo ve', as
 
 test('US-79 · E2E-2 · «Otro motivo» exige la explicación y no envía nada', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   const ventana = await abrirDialogo(page, cuentas, id);
   const envios = contarAcciones(page, 'rechazar');
 
@@ -151,7 +149,7 @@ test('US-79 · E2E-2 · «Otro motivo» exige la explicación y no envía nada',
 
 test('US-79 · E2E-3 · el motivo del sistema no se acepta', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   // CA8: ausente, fuera de la lista o el del sistema.
   for (const datos of [{}, { motivo_codigo: 'anuncio_sin_stock' }, { motivo_codigo: 'inventado' }, { motivo_codigo: '' }]) {
     const error = await errorDe(await rechazar(request, tokens.a, id, datos), 400, 'DATOS_INVALIDOS');
@@ -168,7 +166,7 @@ test('US-79 · E2E-3 · el motivo del sistema no se acepta', async ({ page, requ
 
 test('US-79 · E2E-4 · rechazar un pedido ya aceptado responde 409', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido({ anuncio: A1, unidades: 4 });
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, id)).status()).toBe(200);
   const error = await errorDe(
     await rechazar(request, tokens.a, id, { motivo_codigo: 'entrega_inviable', motivo_texto: EXPLICACION }),
@@ -186,8 +184,7 @@ test('US-79 · E2E-4 · rechazar un pedido ya aceptado responde 409', async ({ p
 // ---------------------------------------------------------------- criterios de aceptación
 
 test('US-79 · CA3 · límites de la explicación', async ({ request, cuentas }) => {
-  const { id: primero } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, primero);
+  const tokens = await conApi(request, cuentas);
   const casos = [
     // [motivo, texto, error esperado en details.motivo_texto o null si se acepta]
     ['otro', 'a'.repeat(9), EXPLICA],
@@ -217,7 +214,7 @@ test('US-79 · CA3 · límites de la explicación', async ({ request, cuentas })
 
 test('US-79 · CA7 · la API responde el pedido rechazado', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const res = await rechazar(request, tokens.a, id, { motivo_codigo: 'entrega_inviable', motivo_texto: EXPLICACION });
   expect(res.status()).toBe(200);
   const { pedido: respuesta } = await res.json();
@@ -232,7 +229,7 @@ test('US-79 · CA7 · la API responde el pedido rechazado', async ({ request, cu
 
 test('US-79 · CA9 · resto de errores como al aceptar', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const datos = { motivo_codigo: 'entrega_inviable', motivo_texto: EXPLICACION };
   await errorDe(await rechazar(request, null, id, datos), 401, 'NO_AUTENTICADO');
   const sinPermiso = await errorDe(await rechazar(request, tokens.b, id, datos), 403, 'SIN_PERMISO');
@@ -248,7 +245,7 @@ test('US-79 · CA9 · resto de errores como al aceptar', async ({ request, cuent
 
 test('US-79 · CA10 · migración de las columnas de motivo', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   const columnas = await columnasDe(db, 'pedidos');
   for (const columna of ['motivo_codigo', 'motivo_texto', 'cerrado_por']) expect(columnas.has(columna), columna).toBe(true);
 
@@ -277,7 +274,7 @@ test('US-79 · CA10 · migración de las columnas de motivo', async ({ request, 
 
 test('US-79 · CA11 · el texto se muestra como texto plano', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const texto = '<b>Solo</b> entregamos <img src=x onerror=alert(1)> en Barcelona.';
   expect((await rechazar(request, tokens.a, id, { motivo_codigo: 'entrega_inviable', motivo_texto: texto })).status()).toBe(200);
   await alPedido(page, cuentas, id, cuentas.centroB);
@@ -288,8 +285,7 @@ test('US-79 · CA11 · el texto se muestra como texto plano', async ({ page, req
 
 test('US-79 · CA12 · tras un rechazo el comprador puede volver a pedir', async ({ request, cuentas }) => {
   const { id, anuncioId } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
-  test.skip(!(await hayPostPedidos(request, tokens.b)), 'POST /api/pedidos (T32-2) aún no está en esta rama.');
+  const tokens = await conApi(request, cuentas);
   expect((await rechazar(request, tokens.a, id, { motivo_codigo: 'sin_unidades' })).status()).toBe(200);
   const columnas = await columnasDe(db, 'pedidos');
   const res = await postPedido(request, tokens.b, cuerpoPedido(anuncioId, { venta: false, columnas, unidades: 10 }));
@@ -298,7 +294,7 @@ test('US-79 · CA12 · tras un rechazo el comprador puede volver a pedir', async
 
 test('US-79 · CA1 · «Rechazar» solo para el vendedor de un pendiente', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await alPedido(page, cuentas, id, cuentas.centroB);
   await expect(page.getByRole('heading', { level: 1, name: `Pedido de ${A2.titulo}` })).toBeVisible();
   await expect(boton(page, 'Rechazar')).toHaveCount(0);

@@ -10,12 +10,11 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, estadoDelPedido, getPedido, hayGetPedido,
-  hayPantallaPedido, hayPostPedidos, hayTablaPedidos, insertarAnuncio, insertarPedido, postPedido, retirarAnuncios,
-  tokenDe,
+  A1, abrirPedido, anuncio, boton, columnasDe, cuerpoPedido, datosCentro, estadoDelPedido, getPedido,
+  insertarAnuncio, insertarPedido, postPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
-  SIN_STOCK, aLaVez, aceptar, errorDe, hayBotonesVendedor, hayRuta, pedido, pedidosComo,
+  SIN_STOCK, aceptar, aLaVez, errorDe, pedido, pedidosComo,
 } from '../pedidos-respuesta.js';
 
 const TEXTO_RESERVADO = 'Reservado';
@@ -43,7 +42,6 @@ test.afterAll(async () => {
 
 // A1 de A con las disponibles indicadas y un pedido pendiente por cada comprador ({ b: 4, sabadell: 4 }).
 async function escenario(disponibles, pedidos, { estadoAnuncio = 'activo' } = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   const anuncioId = await insertarAnuncio(db, { centro_id: centros.a.id, ...A1, unidades_disponibles: disponibles, estado: estadoAnuncio });
   creados.push(anuncioId);
   const ids = {};
@@ -58,25 +56,24 @@ async function escenario(disponibles, pedidos, { estadoAnuncio = 'activo' } = {}
   return { anuncioId, ids };
 }
 
-async function conApi(request, cuentas, pedidoCompradorB) {
+async function conApi(request, cuentas) {
   const tokens = {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
-  test.skip(!(await hayRuta(request, tokens.b, pedidoCompradorB, 'aceptar')), 'POST /api/pedidos/:id/aceptar (T33-2) aún no está en esta rama.');
   return tokens;
 }
 
 async function alPedido(page, cuentas, id, email) {
   await entrar(page, email, cuentas.password);
-  test.skip(!(await hayPantallaPedido(page, id)), 'La pantalla /pedidos/:id (T32-5) aún no está en esta rama.');
+  await abrirPedido(page, id);
 }
 
 // ---------------------------------------------------------------- flujos e2e
 
 test('US-34 · E2E-1 · aceptar resta las unidades', async ({ page, request, cuentas }) => {
   const { anuncioId, ids } = await escenario(12, { b: 4 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   const res = await aceptar(request, tokens.a, ids.b);
   expect(res.status()).toBe(200);
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'activo', unidades_disponibles: 8 });
@@ -93,7 +90,7 @@ test('US-34 · E2E-1 · aceptar resta las unidades', async ({ page, request, cue
 
 test('US-34 · E2E-2 · las últimas unidades rechazan solos los pendientes que no caben', async ({ page, request, cuentas }) => {
   const { anuncioId, ids } = await escenario(5, { sabadell: 4, b: 4 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, ids.sabadell)).status()).toBe(200);
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'activo', unidades_disponibles: 1 });
 
@@ -113,7 +110,7 @@ test('US-34 · E2E-2 · las últimas unidades rechazan solos los pendientes que 
 
 test('US-34 · E2E-3 · agotar el anuncio lo deja reservado', async ({ page, request, cuentas }) => {
   const { anuncioId, ids } = await escenario(4, { b: 4 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, ids.b)).status()).toBe(200);
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'reservado', unidades_disponibles: 0 });
   // En la web (#388): con 0 disponibles el anuncio deja de verse para B (E04: no visible) y no hay «Pedir».
@@ -122,7 +119,6 @@ test('US-34 · E2E-3 · agotar el anuncio lo deja reservado', async ({ page, req
   await expect(page.getByText(NO_DISPONIBLE)).toBeVisible();
   await expect(boton(page, 'Pedir')).toHaveCount(0);
   // Con 0 disponibles y el anuncio reservado ya no se puede pedir (US-32 CA20).
-  test.skip(!(await hayPostPedidos(request, tokens.b)), 'POST /api/pedidos (T32-2) aún no está en esta rama.');
   const columnas = await columnasDe(db, 'pedidos');
   const res = await postPedido(request, tokens.b, cuerpoPedido(anuncioId, { columnas, unidades: 1 }));
   expect(res.status()).toBeGreaterThanOrEqual(400);
@@ -131,7 +127,7 @@ test('US-34 · E2E-3 · agotar el anuncio lo deja reservado', async ({ page, req
 
 test('US-34 · E2E-5 · dos aceptaciones a la vez sobre las últimas unidades', async ({ page, request, cuentas }) => {
   const { anuncioId, ids } = await escenario(5, { sabadell: 4, b: 4 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   // Las dos esperan el mismo bloqueo del anuncio antes de soltarlo: se solapan siempre.
   const respuestas = await aLaVez(db, anuncioId, [
     () => aceptar(request, tokens.a, ids.sabadell),
@@ -162,7 +158,7 @@ test('US-34 · E2E-5 · dos aceptaciones a la vez sobre las últimas unidades', 
 
 test('US-34 · CA2 · sin unidades suficientes no cambia nada', async ({ request, cuentas }) => {
   const { anuncioId, ids } = await escenario(12, { b: 4 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   // El vendedor baja las disponibles después de recibir el pedido.
   await db.query('UPDATE public.anuncios SET unidades_disponibles = 3 WHERE id = $1', [anuncioId]);
   const error = await errorDe(await aceptar(request, tokens.a, ids.b), 409, 'UNIDADES_INSUFICIENTES');
@@ -173,14 +169,14 @@ test('US-34 · CA2 · sin unidades suficientes no cambia nada', async ({ request
 
 test('US-34 · CA3 · un anuncio pausado sigue pausado al agotarse', async ({ request, cuentas }) => {
   const { anuncioId, ids } = await escenario(4, { b: 4 }, { estadoAnuncio: 'pausado' });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, ids.b)).status()).toBe(200);
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'pausado', unidades_disponibles: 0 });
 });
 
 test('US-34 · CA4 · los pendientes que caben siguen pendientes', async ({ request, cuentas }) => {
   const { anuncioId, ids } = await escenario(5, { sabadell: 4, b: 1 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, ids.sabadell)).status()).toBe(200);
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'activo', unidades_disponibles: 1 });
   const cabe = await pedido(db, ids.b);
@@ -191,43 +187,39 @@ test('US-34 · CA4 · los pendientes que caben siguen pendientes', async ({ requ
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'reservado', unidades_disponibles: 0 });
 });
 
-test('US-34 · CA7 · la BD no admite disponibles negativas', async ({ request, cuentas }) => {
-  const { anuncioId, ids } = await escenario(4, { b: 4 });
-  await conApi(request, cuentas, ids.b);
+test('US-34 · CA7 · la BD no admite disponibles negativas', async () => {
+  const { anuncioId } = await escenario(4, { b: 4 });
   await expect(db.query('UPDATE public.anuncios SET unidades_disponibles = -1 WHERE id = $1', [anuncioId]))
     .rejects.toMatchObject({ code: '23514' });
 });
 
 test('US-34 · CA9 · sin unidades suficientes no se ofrece aceptar', async ({ page, request, cuentas }) => {
   const { anuncioId, ids } = await escenario(12, { b: 4 });
-  const tokens = await conApi(request, cuentas, ids.b);
+  const tokens = await conApi(request, cuentas);
   await db.query('UPDATE public.anuncios SET unidades_disponibles = 3 WHERE id = $1', [anuncioId]);
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
   const { pedido: detalle } = await (await getPedido(request, tokens.a, ids.b)).json();
   expect(detalle.anuncio.unidades_disponibles).toBe(3);
   expect(detalle.acciones).not.toContain('aceptar');
   expect(detalle.acciones).toContain('rechazar');
 
   await alPedido(page, cuentas, ids.b, cuentas.centroA);
-  test.skip(!(await hayBotonesVendedor(page)), 'Aceptar y rechazar en /pedidos/:id (T33-5) aún no están en esta rama.');
+  await expect(boton(page, 'Rechazar')).toBeVisible();
   await expect(page.getByText('Este pedido pide 4 unidades y solo te quedan 3.')).toBeVisible();
   const botonAceptar = page.getByRole('button', { name: 'Aceptar', exact: true });
-  if (await botonAceptar.count()) await expect(botonAceptar).toBeDisabled();
+  await expect(botonAceptar).toBeDisabled();
   await expect(boton(page, 'Rechazar')).toBeEnabled();
 });
 
 test('US-34 · CA11 · pedir valida contra las disponibles ya restadas', async ({ request, cuentas }) => {
   const { anuncioId, ids } = await escenario(12, { sabadell: 8 });
-  // B no es parte del pedido de Sabadell: la ruta de aceptar se detecta con la propia respuesta.
+  // B no es parte del pedido de Sabadell.
   const tokens = {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
   const aceptado = await aceptar(request, tokens.a, ids.sabadell);
-  test.skip(aceptado.status() === 404, 'POST /api/pedidos/:id/aceptar (T33-2) aún no está en esta rama.');
   expect(aceptado.status()).toBe(200);
   expect(await anuncio(db, anuncioId)).toEqual({ estado: 'activo', unidades_disponibles: 4 });
-  test.skip(!(await hayPostPedidos(request, tokens.b)), 'POST /api/pedidos (T32-2) aún no está en esta rama.');
   const columnas = await columnasDe(db, 'pedidos');
 
   // 5 cabían en las 12 originales, pero ya solo quedan 4.

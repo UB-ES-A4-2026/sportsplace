@@ -8,12 +8,11 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, INEXISTENTE, anuncio, boton, datosCentro, estadoDelPedido, getPedido, hayGetPedido, hayPantallaPedido,
-  hayTablaPedidos, retirarAnuncios, tokenDe,
+  A1, INEXISTENTE, abrirPedido, anuncio, boton, datosCentro, estadoDelPedido, getPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
-  SIN_PERMISO, TRANSICION, aLaVez, aceptar, anuncioConPedido, cambiarEstado, contadorPedidos, errorDe, hayContador,
-  hayBotonesVendedor, hayRuta, pedido, telefonoDe, tokenSinConfirmar,
+  SIN_PERMISO, TRANSICION, aceptar, aLaVez, anuncioConPedido, cambiarEstado, contadorPedidos, errorDe, pedido,
+  telefonoDe, tokenSinConfirmar,
 } from '../pedidos-respuesta.js';
 
 const DIALOGO = '¿Aceptar el pedido?';
@@ -39,27 +38,25 @@ test.afterAll(async () => {
 });
 
 async function nuevoPedido(cambios = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   return anuncioConPedido(db, creados, { vendedor: centros.a, comprador: centros.b, anuncio: A1, ...cambios });
 }
 
-async function conApi(request, cuentas, pedidoId) {
+async function conApi(request, cuentas) {
   const tokens = {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
-  test.skip(!(await hayRuta(request, tokens.b, pedidoId, 'aceptar')), 'POST /api/pedidos/:id/aceptar (T33-2) aún no está en esta rama.');
   return tokens;
 }
 
 async function alPedido(page, cuentas, id, email = cuentas.centroA) {
   await entrar(page, email, cuentas.password);
-  test.skip(!(await hayPantallaPedido(page, id)), 'La pantalla /pedidos/:id (T32-5) aún no está en esta rama.');
+  await abrirPedido(page, id);
 }
 
 async function comoVendedor(page, cuentas, id) {
   await alPedido(page, cuentas, id);
-  test.skip(!(await hayBotonesVendedor(page)), 'Aceptar y rechazar en /pedidos/:id (T33-5) aún no están en esta rama.');
+  await expect(boton(page, 'Rechazar')).toBeVisible();
 }
 
 function dialogo(page) {
@@ -70,7 +67,7 @@ function dialogo(page) {
 
 test('US-33 · E2E-1 · el vendedor acepta y los dos ven el contacto', async ({ page, request, cuentas }) => {
   const { id, anuncioId } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await comoVendedor(page, cuentas, id);
   const main = page.getByRole('main');
 
@@ -115,7 +112,7 @@ test('US-33 · E2E-1 · el vendedor acepta y los dos ven el contacto', async ({ 
 
 test('US-33 · E2E-2 · el comprador no puede aceptar su pedido', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const error = await errorDe(await aceptar(request, tokens.b, id), 403, 'SIN_PERMISO');
   expect(error.message).toBe(SIN_PERMISO);
   expect((await pedido(db, id)).estado).toBe('pendiente');
@@ -127,7 +124,7 @@ test('US-33 · E2E-2 · el comprador no puede aceptar su pedido', async ({ page,
 
 test('US-33 · E2E-3 · aceptar dos veces responde 409', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   expect((await aceptar(request, tokens.a, id)).status()).toBe(200);
   const error = await errorDe(await aceptar(request, tokens.a, id), 409, 'TRANSICION_NO_PERMITIDA');
   expect(error).toMatchObject({ message: TRANSICION, details: { estado_actual: 'aceptado' } });
@@ -141,7 +138,7 @@ test('US-33 · E2E-3 · aceptar dos veces responde 409', async ({ page, request,
 
 test('US-33 · E2E-4 · un tercero recibe 404', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   // A no es parte de un pedido entre el centro sin confirmar (comprador) y B (vendedor).
   const ajeno = await anuncioConPedido(db, creados, { vendedor: centros.b, comprador: centros.tercero, anuncio: A1 });
   for (const otro of [ajeno.id, INEXISTENTE, 'no-es-un-uuid']) {
@@ -160,8 +157,7 @@ test('US-33 · E2E-4 · un tercero recibe 404', async ({ page, request, cuentas 
 
 test('US-33 · CA1 · «Aceptar» solo con la acción en la lista', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
+  const tokens = await conApi(request, cuentas);
   expect((await (await getPedido(request, tokens.a, id)).json()).pedido.acciones).toContain('aceptar');
   expect((await (await getPedido(request, tokens.b, id)).json()).pedido.acciones).not.toContain('aceptar');
 
@@ -177,7 +173,7 @@ test('US-33 · CA1 · «Aceptar» solo con la acción en la lista', async ({ pag
 
 test('US-33 · CA2 · «Cancelar» cierra el diálogo sin cambios', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await comoVendedor(page, cuentas, id);
   const envios = [];
   page.on('request', (peticion) => { if (peticion.url().endsWith('/aceptar')) envios.push(peticion); });
@@ -192,7 +188,7 @@ test('US-33 · CA2 · «Cancelar» cierra el diálogo sin cambios', async ({ pag
 
 test('US-33 · CA3 · «Aceptando…» mientras envía', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await comoVendedor(page, cuentas, id);
   let soltar;
   const espera = new Promise((resolver) => { soltar = resolver; });
@@ -209,7 +205,7 @@ test('US-33 · CA3 · «Aceptando…» mientras envía', async ({ page, request,
 
 test('US-33 · CA6 · la API responde el pedido aceptado', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   const antes = Date.now();
   const res = await aceptar(request, tokens.a, id);
   expect(res.status()).toBe(200);
@@ -227,7 +223,7 @@ test('US-33 · CA6 · la API responde el pedido aceptado', async ({ request, cue
 
 test('US-33 · CA7 · sesión y email confirmado', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await errorDe(await aceptar(request, null, id), 401, 'NO_AUTENTICADO');
   const token = await tokenSinConfirmar(request, cuentas);
   test.skip(!token, 'El centro sin confirmar no obtiene token en este entorno.');
@@ -236,8 +232,7 @@ test('US-33 · CA7 · sesión y email confirmado', async ({ request, cuentas }) 
 });
 
 test('US-33 · CA8 · anuncio retirado o entregado; pausado sí', async ({ request, cuentas }) => {
-  const { id: primero } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, primero);
+  const tokens = await conApi(request, cuentas);
   for (const estadoAnuncio of ['retirado', 'entregado']) {
     const { id, anuncioId } = await nuevoPedido({ estadoAnuncio });
     const error = await errorDe(await aceptar(request, tokens.a, id), 409, 'ANUNCIO_NO_DISPONIBLE');
@@ -251,7 +246,7 @@ test('US-33 · CA8 · anuncio retirado o entregado; pausado sí', async ({ reque
 
 test('US-33 · CA9 · ante 409 la web avisa y recarga el pedido', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await comoVendedor(page, cuentas, id);
   // Se acepta en otra pestaña mientras esta sigue abierta.
   await cambiarEstado(db, id, 'aceptado');
@@ -264,7 +259,7 @@ test('US-33 · CA9 · ante 409 la web avisa y recarga el pedido', async ({ page,
 
 test('US-33 · CA10 · dos aceptaciones a la vez: una 200 y otra 409', async ({ request, cuentas }) => {
   const { id, anuncioId } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
+  const tokens = await conApi(request, cuentas);
   // Las dos esperan el mismo bloqueo del anuncio antes de soltarlo: se solapan siempre.
   const respuestas = await aLaVez(db, anuncioId, [() => aceptar(request, tokens.a, id), () => aceptar(request, tokens.a, id)]);
   const estados = respuestas.map((res) => res.status()).sort();
@@ -278,7 +273,7 @@ test('US-33 · CA10 · dos aceptaciones a la vez: una 200 y otra 409', async ({ 
 
 test('US-33 · CA11 · si el comprador cancela con el diálogo abierto, 409 y «Cancelado»', async ({ page, request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   await comoVendedor(page, cuentas, id);
   await boton(page, 'Aceptar').click();
   await expect(dialogo(page)).toBeVisible();
@@ -291,8 +286,7 @@ test('US-33 · CA11 · si el comprador cancela con el diálogo abierto, 409 y «
 
 test('US-33 · CA12 · el contador de pendientes baja en 1', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  const tokens = await conApi(request, cuentas, id);
-  test.skip(!(await hayContador(request, tokens.a)), 'GET /api/pedidos/contador (T33-1) aún no está en esta rama.');
+  const tokens = await conApi(request, cuentas);
   const antes = (await (await contadorPedidos(request, tokens.a)).json()).recibidos_pendientes;
   expect((await aceptar(request, tokens.a, id)).status()).toBe(200);
   expect((await (await contadorPedidos(request, tokens.a)).json()).recibidos_pendientes).toBe(antes - 1);
@@ -300,7 +294,7 @@ test('US-33 · CA12 · el contador de pendientes baja en 1', async ({ request, c
 
 test('US-33 · CA13 · migración de respondido_en', async ({ request, cuentas }) => {
   const { id } = await nuevoPedido();
-  await conApi(request, cuentas, id);
+  await conApi(request, cuentas);
   const { rows } = await db.query(
     "SELECT data_type FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pedidos' AND column_name = 'respondido_en'",
   );
