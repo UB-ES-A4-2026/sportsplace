@@ -92,16 +92,17 @@
   box-shadow: 0 0 0 2px var(--s2-superficie);
 }
 
-/* Hasta 1360 px el nombre del centro no cabe al lado de sus iniciales: se queda solo para los lectores de pantalla. */
-@media (max-width: 1360px) {
-  .cabecera .menu.privado .menu-centro-boton { padding-right: 10px; }
-  .cabecera .menu.privado .menu-centro-nombre {
-    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
-  }
+/* US-65: con «Mensajes» la barra tiene cuatro enlaces y el nombre del centro ya no cabe al lado de sus iniciales en
+   ningún ancho de escritorio (la barra mide como mucho 1280 px): se queda solo para los lectores de pantalla. En el
+   menú de móvil se sigue viendo. */
+.cabecera .menu.privado .menu-centro-boton { padding-right: 10px; }
+.cabecera .menu.privado .menu-centro-nombre {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
 
-/* Pantallas medianas: menos aire entre piezas, enlaces más estrechos y «Publicar anuncio» un poco más pequeño. */
-@media (max-width: 1180px) {
+/* Pantallas medianas: menos aire entre piezas, enlaces más estrechos y «Publicar anuncio» un poco más pequeño
+   (hasta 1280 px desde que está «Mensajes»). */
+@media (max-width: 1280px) {
   .cabecera-contenido { gap: 10px; }
   .cabecera .brand { margin-right: 4px; font-size: 22px; }
   .cabecera .menu, .cabecera .menu-acciones { gap: 10px; }
@@ -111,8 +112,9 @@
   .cabecera .menu-centro-avatar { width: 46px; height: 46px; }
 }
 
-/* Móvil y tabletas: los enlaces se recogen tras «Menú» y se abren en columna, con las mismas pastillas de 48 px. */
-@media (max-width: 980px) {
+/* Móvil y tabletas: los enlaces se recogen tras «Menú» y se abren en columna, con las mismas pastillas de 48 px.
+   US-65: con los cuatro enlaces la barra ya no cabe por debajo de 1120 px, así que «Menú» sale a partir de ahí. */
+@media (max-width: 1120px) {
   :root { --cabecera-alto: 67px; }
   .cabecera-contenido,
   .cabecera-publica .cabecera-contenido { flex-wrap: wrap; gap: 10px; min-height: calc(var(--cabecera-alto) - var(--s2-borde)); padding: 8px 16px; }
