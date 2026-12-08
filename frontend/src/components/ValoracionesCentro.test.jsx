@@ -137,6 +137,13 @@ describe('ValoracionesCentro · cada valoración (CA7, CA9 y pantalla)', () => {
     assert.ok(screen.queryByRole('link', { name: 'Centro eliminado' }) === null);
   });
 
+  test('debajo del autor, «como comprador · dd/mm/aaaa»; sin fecha, solo el papel', async () => {
+    api.paginas[1] = respuesta([valoracion('v1'), valoracion('v2', { creada_en: null })]);
+    const { container } = await pintar();
+    const metas = [...container.querySelectorAll('.valoracion-meta')].map((p) => p.textContent);
+    assert.deepEqual(metas, ['como comprador · 01/12/2026', 'como comprador']);
+  });
+
   test('[US-46] si hay respuesta, sale debajo con «Respuesta del centro»', async () => {
     api.paginas[1] = respuesta([valoracion('v1', { respuesta: { texto: 'Gracias por el pedido.' } })]);
     await pintar();

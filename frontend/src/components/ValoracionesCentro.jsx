@@ -29,12 +29,17 @@ export default function ValoracionesCentro({ centroId }) {
     return () => control.abort();
   }, [centroId, pagina, clave]);
 
-  // Desde el resumen del anuncio se llega con #valoraciones: la vista baja a la sección.
-  useEffect(() => {
-    if (hash === `#${ID_SECCION}`) seccion.current?.scrollIntoView?.({ block: 'start' });
-  }, [hash]);
-
   const actual = resultado?.clave === clave ? resultado : null;
+  const cargada = actual !== null;
+
+  // Desde el resumen del anuncio se llega con #valoraciones: la vista baja a la sección cuando ya está cargada (antes,
+  // la página aún no mide lo suficiente y se quedaría a medias). Solo la primera vez.
+  const yaBajo = useRef(false);
+  useEffect(() => {
+    if (!cargada || yaBajo.current || hash !== `#${ID_SECCION}`) return;
+    yaBajo.current = true;
+    seccion.current?.scrollIntoView?.({ block: 'start' });
+  }, [cargada, hash]);
 
   function cambiarPagina(nueva) {
     setPagina(nueva);
@@ -127,14 +132,17 @@ function Valoracion({ valoracion }) {
   const { autor } = valoracion;
   return (
     <li className="valoracion">
+      {/* El centro autor en su línea y, debajo, «como comprador · 06/12/2026». */}
       <div className="valoracion-cabecera">
         <p className="valoracion-autor">
           {autor.enlace
             ? <Link to={autor.enlace}>{autor.nombre}</Link>
             : <span className={autor.eliminado ? 'valoracion-autor-eliminado' : undefined}>{autor.nombre}</span>}
-          <span className="valoracion-rol"> {valoracion.rol}</span>
         </p>
-        <p className="valoracion-fecha">{valoracion.fecha}</p>
+        <p className="valoracion-meta">
+          <span className="valoracion-rol">{valoracion.rol}</span>
+          {valoracion.fecha && <> · <span className="valoracion-fecha">{valoracion.fecha}</span></>}
+        </p>
       </div>
       <Estrellas valor={valoracion.puntuacion} tamano={18} />
       {valoracion.comentario

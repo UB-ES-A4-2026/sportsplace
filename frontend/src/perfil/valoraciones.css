@@ -31,13 +31,13 @@
   display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: var(--s2-borde) solid var(--s2-linea-2);
   border-radius: var(--s2-radio); background: var(--s2-fondo);
 }
-.valoracion-cabecera { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; }
+.valoracion-cabecera { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.valoracion-meta { color: var(--s2-gris); font-size: 14px; font-weight: 700; }
 .valoracion-autor { min-width: 0; color: var(--s2-tinta); font-size: 16px; font-weight: 900; overflow-wrap: anywhere; }
 .pagina .valoracion-autor a { color: var(--s2-teal-800); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .pagina .valoracion-autor a:hover { color: var(--s2-teal-900); }
 .valoracion-autor-eliminado { color: var(--s2-gris); }
-.valoracion-rol { color: var(--s2-gris); font-size: 14px; font-weight: 700; }
-.valoracion-fecha { color: var(--s2-gris); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.valoracion-fecha { font-variant-numeric: tabular-nums; }
 /* CA9: texto plano con sus saltos de línea. */
 .valoracion-comentario { color: var(--s2-tinta); font-size: 16px; font-weight: 600; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .valoracion-sin-comentario { color: var(--s2-gris); font-size: 15px; font-style: italic; font-weight: 600; }
