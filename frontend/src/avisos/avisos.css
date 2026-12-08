@@ -69,3 +69,17 @@
 @media (prefers-reduced-motion: reduce) {
   .cabecera .campana-panel { animation: none; }
 }
+
+/* ---------------------------------------------------------------- /avisos (sobre las piezas de la bandeja de mensajes) */
+.avisos-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.avisos-titulo h1 { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.15; }
+.avisos-pagina .avisos-marcar { min-height: var(--s2-toque); margin: 0; padding: 0 18px; font-size: 16px; }
+.avisos-pagina .avisos-lista .aviso-enlace { min-height: 64px; background: var(--s2-fondo); }
+.avisos-pagina .avisos-lista .aviso-fila-sin-leer .aviso-enlace { background: var(--s2-teal-50); }
+.avisos-pagina .aviso-texto { font-size: 17px; }
+@media (max-width: 760px) {
+  .avisos-titulo h1 { font-size: 28px; }
+  .avisos-pagina .avisos-marcar { width: 100%; justify-content: center; }
+  .avisos-pagina .avisos-lista .aviso-enlace { background: var(--s2-superficie); box-shadow: inset 0 0 0 2px var(--s2-linea); }
+  .avisos-pagina .avisos-lista .aviso-fila-sin-leer .aviso-enlace { background: var(--s2-teal-50); }
+}
