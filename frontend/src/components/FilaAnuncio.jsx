@@ -2,11 +2,13 @@ import { Link } from 'react-router';
 import { puedeEditar } from '../anuncios/editar.js';
 import { formatearFecha } from '../anuncios/ficha.js';
 import { textoCategoriaDeporte, textoUnidades } from '../anuncios/misAnuncios.js';
+import EnlaceConversaciones from './EnlaceConversaciones.jsx';
 import EtiquetaEstado from './EtiquetaEstado.jsx';
 import MenuMas from './MenuMas.jsx';
 import PrecioAnuncio from './PrecioAnuncio.jsx';
 
-// Fila de «Mis anuncios» (US-18): miniatura, título (→ ficha), categoría y deporte, unidades, estado y fecha.
+// Fila de «Mis anuncios» (US-18): miniatura, título (→ ficha), categoría y deporte, unidades, estado, fecha y
+// conversaciones (US-77).
 // `children`: las acciones del menú «Más ▾» (US-16, US-17, US-70, US-19, US-90), cada una con su botón.
 export default function FilaAnuncio({ anuncio, children }) {
   return (
@@ -32,6 +34,8 @@ export default function FilaAnuncio({ anuncio, children }) {
           <EtiquetaEstado estado={anuncio.estado} />
           <span>Modificado el {formatearFecha(anuncio.actualizado_en)}</span>
         </p>
+        {/* US-77 CA1: «n conversaciones» (→ /mis-anuncios/:id/conversaciones) o «Sin conversaciones». */}
+        <EnlaceConversaciones anuncio={anuncio} />
       </div>
 
       <div className="fila-acciones">

@@ -8,8 +8,8 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, boton, cambiarDeCuenta, datosCentro, getPedido, hayGetPedido, hayPantallaPedido, hayTablaPedidos,
-  insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, boton, cambiarDeCuenta, datosCentro, estadoDelPedido, getPedido, hayGetPedido, hayPantallaPedido,
+  hayTablaPedidos, insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 
 const SIN_ACCESO = 'Este pedido no existe o no tienes acceso.';
@@ -67,7 +67,7 @@ test('US-108 · E2E-1 · el comprador ve su pedido pendiente', async ({ page, cu
   const main = page.getByRole('main');
 
   await expect(page.getByRole('heading', { level: 1, name: `Pedido de ${A1.titulo}` })).toBeVisible();
-  await expect(main.getByText('Pendiente', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Pendiente');
   await expect(main.getByText(`Esperando la respuesta de ${centros.a.nombre}.`)).toBeVisible();
   // CA6: importes y fecha (21/10/2026 08:30 UTC = 10:30 en Madrid).
   await expect(main.getByText('34,00 €')).toBeVisible();
