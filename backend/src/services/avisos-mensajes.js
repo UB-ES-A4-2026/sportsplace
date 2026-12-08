@@ -1,15 +1,15 @@
+import { recortarTitulo } from '../avisos/plantillas.js';
 import { crearAviso } from './avisos.js';
 
 // US-47 CA2-CA4: caracteres Unicode; los datos se copian al crear/actualizar el aviso.
 export function textoAvisoMensaje(remitente, titulo, contador) {
-  const caracteres = [...titulo];
-  const corto = caracteres.length > 60 ? `${caracteres.slice(0, 57).join('')}…` : titulo;
+  const corto = recortarTitulo(titulo);
   return contador === 1 ? `${remitente} te ha escrito sobre «${corto}».`
     : `${remitente} te ha enviado ${contador} mensajes sobre «${corto}».`;
 }
 
-// La misma clave ordena envios y aperturas de una conversacion. Es un bloqueo
-// de PostgreSQL, compartido por todas las instancias y liberado con la transaccion.
+// La misma clave ordena envíos y aperturas de una conversación. Es un bloqueo
+// de PostgreSQL, compartido por todas las instancias y liberado con la transacción.
 export async function bloquearAvisosConversacion(cliente, conversacionId, centroId) {
   await cliente.query(
     "SELECT pg_advisory_xact_lock(hashtextextended('avisos:mensaje:' || $1::text || ':' || $2::text, 0))",
@@ -17,7 +17,7 @@ export async function bloquearAvisosConversacion(cliente, conversacionId, centro
   );
 }
 
-// CA1, CA3, CA5 y CA7: usar siempre el cliente de la transaccion del mensaje.
+// CA1, CA3, CA5 y CA7: usar siempre el cliente de la transacción del mensaje.
 export async function avisarMensaje(cliente, { conversacionId, centroAutorId, centroDestinatarioId, titulo }) {
   if (centroAutorId === centroDestinatarioId) return;
   await bloquearAvisosConversacion(cliente, conversacionId, centroDestinatarioId);
