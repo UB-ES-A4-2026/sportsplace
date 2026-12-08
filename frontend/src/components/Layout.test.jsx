@@ -4,13 +4,16 @@ import '../../pruebas/dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 
-const estado = { usuario: { id: 'u-1', email: 'centro@ejemplo.test' }, pendientes: 0 };
+const estado = { usuario: { id: 'u-1', email: 'centro@ejemplo.test' }, pendientes: 0, noLeidas: 0 };
 
 mock.module(new URL('../auth/useAuth.js', import.meta.url).href, {
   namedExports: { useAuth: () => ({ usuario: estado.usuario, cargando: false, cerrarSesion: async () => {} }) },
 });
 mock.module(new URL('../pedidos/useContadorPedidos.js', import.meta.url).href, {
   defaultExport: () => estado.pendientes,
+});
+mock.module(new URL('../mensajes/useNoLeidas.js', import.meta.url).href, {
+  defaultExport: () => estado.noLeidas,
 });
 mock.module(new URL('../centro/useCentro.js', import.meta.url).href, {
   namedExports: { useCentro: () => ({ centro: { id: 'c-1', nombre: 'Club Natació Exemple' } }) },
@@ -41,6 +44,7 @@ const punto = (contenedor) => contenedor.querySelector('.cabecera-boton-menu-avi
 beforeEach(() => {
   estado.usuario = { id: 'u-1', email: 'centro@ejemplo.test' };
   estado.pendientes = 0;
+  estado.noLeidas = 0;
 });
 afterEach(cleanup);
 
@@ -101,6 +105,12 @@ describe('Layout · «Menú» de la cabecera en móvil', () => {
     assert.equal(punto(container), null);
   });
 
+  test('el punto rojo también sale con conversaciones sin leer', () => {
+    estado.noLeidas = 2;
+    const { container } = pintar();
+    assert.ok(punto(container));
+  });
+
   test('sin sesión no hay «Menú» y se ven «Registro» y «Entrar»', () => {
     estado.usuario = null;
     pintar('/');
@@ -108,5 +118,34 @@ describe('Layout · «Menú» de la cabecera en móvil', () => {
     assert.equal(screen.queryByRole('button', { name: 'Menú' }), null);
     assert.ok(screen.getByRole('link', { name: 'Registro' }));
     assert.ok(screen.getByRole('link', { name: 'Entrar' }));
+  });
+});
+
+describe('Layout · «Mensajes» con la burbuja de no leídas (US-65 CA1 y CA7)', () => {
+  const enlaceMensajes = () => screen.getByRole('link', { name: /^Mensajes/ });
+
+  test('«Mensajes» lleva a /mensajes y, sin conversaciones sin leer, no lleva burbuja', () => {
+    pintar();
+    assert.equal(enlaceMensajes().getAttribute('href'), '/mensajes');
+    assert.equal(enlaceMensajes().textContent, 'Mensajes');
+  });
+
+  test('con conversaciones sin leer muestra su número («sin leer» solo para el lector de pantalla)', () => {
+    estado.noLeidas = 2;
+    pintar();
+    assert.equal(enlaceMensajes().textContent, 'Mensajes2 sin leer');
+    assert.equal(enlaceMensajes().querySelector('.contador-mensajes').firstChild.textContent, '2');
+  });
+
+  test('con 100 o más, «99+»', () => {
+    estado.noLeidas = 140;
+    pintar();
+    assert.equal(enlaceMensajes().querySelector('.contador-mensajes').firstChild.textContent, '99+');
+  });
+
+  test('sin sesión no hay «Mensajes»', () => {
+    estado.usuario = null;
+    pintar('/');
+    assert.equal(screen.queryByRole('link', { name: /^Mensajes/ }), null);
   });
 });

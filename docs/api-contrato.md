@@ -157,7 +157,6 @@ la revisión del esquema y la coordinación establecidas en el README.
 | `GET /api/anuncios/mios` | US-18 | Sí (email confirmado) | Alex |
 | `GET /api/mis-anuncios` | US-18, US-77 | Sí (email confirmado) | Carlos |
 | `GET /api/anuncios/:id/conversaciones` | US-77 | Sí (email confirmado) | Carlos |
-| `POST /api/conversaciones/:id/leida` | US-77 | Sí (email confirmado) | Carlos |
 | `GET /api/catalogo` | US-96, US-21, US-22, US-73 y US-74 | Sí (email confirmado) | Marta y Carlos |
 | `GET /api/anuncios/:id` | US-12 | Sí (email confirmado) | Anass |
 | `PATCH /api/anuncios/:id` | US-15, US-14 | Sí (email confirmado) | Alex |
@@ -181,6 +180,9 @@ la revisión del esquema y la coordinación establecidas en el README.
 | `POST /api/pedidos/:id/rechazar` | US-79 | Sí (email confirmado) | Carlos |
 | `GET /api/anuncios/:id/conversacion` | US-28 | Sí (email confirmado) | Alex |
 | `POST /api/conversaciones` | US-28 | Sí (email confirmado) | Alex |
+| `GET /api/conversaciones` | US-65 | Sí (email confirmado) | Carlos |
+| `GET /api/conversaciones/no-leidas` | US-65 | Sí (email confirmado) | Carlos |
+| `POST /api/conversaciones/:id/leida` | US-65 y US-77 | Sí (email confirmado) | Carlos |
 | `GET /api/conversaciones/:id` | US-28 | Sí (email confirmado) | Alex |
 | `POST /api/conversaciones/:id/mensajes` | US-28, US-77 | Sí (email confirmado) | Alex |
 
@@ -889,6 +891,99 @@ Cuerpo: `{ "texto": "..." }`. Lo usan el comprador (US-28) y el vendedor (US-77)
 - `201 { "mensaje": mensaje }`. Se puede escribir con el anuncio en cualquier estado, también `pausado`, `entregado` o `retirado`.
 - `400 DATOS_INVALIDOS` (`details.texto`), `404 NO_ENCONTRADO` (como en el `GET`), `429 DEMASIADOS_INTENTOS`.
 - `409 CENTRO_ELIMINADO` si el otro centro está eliminado [Depende de US-11].
+
+### Bandeja de conversaciones (US-65, T65-1 y T65-2)
+
+Privadas, con `requireAuth` y `requireEmailConfirmado`. Actúa el centro obtenido
+de la sesión; no se acepta `centro_id` desde la query o el cuerpo.
+
+#### `GET /api/conversaciones` (CA3-CA5, CA8 y CA11-CA12, CA16)
+
+Query: `rol=todas|comprador|vendedor` y `pagina=n`. Ausentes: `todas` y `1`.
+Un rol desconocido equivale a `todas`. Se devuelven 20 conversaciones por página.
+
+```json
+{
+  "conversaciones": [{
+    "id": "uuid",
+    "soy": "comprador",
+    "anuncio": {
+      "id": "uuid", "titulo": "Balones de baloncesto Molten talla 7",
+      "foto_principal_url": "https://... o null", "estado": "activo"
+    },
+    "otro_centro": { "id": "uuid", "nombre": "Club Natació Sabadell", "eliminado": false },
+    "ultimo_mensaje": {
+      "texto_resumen": "Hola, ¿siguen disponibles?", "es_mio": false,
+      "creado_en": "2026-11-29T10:00:00.000Z"
+    },
+    "sin_leer": true
+  }],
+  "pagina": 1,
+  "total": 25,
+  "por_pagina": 20
+}
+```
+
+- `200`: solo conversaciones donde mi centro es comprador o vendedor. El rol
+  filtra esa participación; `total` usa exactamente el mismo filtro.
+- Orden por `ultimo_mensaje_en DESC NULLS LAST`, empate por `id DESC`.
+  Una página mayor que la última devuelve lista vacía conservando página y total.
+- `pagina` solo admite dígitos y un entero seguro positivo. `0`, `-1`, `abc`,
+  decimales, parámetros repetidos o valores fuera del rango de enteros seguros
+  responden `400 DATOS_INVALIDOS`, con `details.pagina` igual a
+  «La página debe ser un número mayor que 0.».
+- `sin_leer` exige un mensaje **del otro centro** posterior a mi marca de lectura,
+  o cualquier mensaje del otro centro si mi marca es nula. Un mensaje propio
+  posterior no oculta uno ajeno pendiente de leer. Sin mensajes: `false`.
+- `ultimo_mensaje`: primeros 80 caracteres Unicode, con «…» si se supera el
+  límite; `es_mio` permite a la web añadir «Tú: ». Sin mensajes: `null`.
+  Para `tipo=oferta` se usa «Oferta» hasta que US-30 incorpore su importe.
+- Los anuncios retirados se conservan. Si US-11 aporta `centros.eliminado_en`,
+  la fila se conserva, con nombre «Centro eliminado» y `eliminado=true`.
+  Mientras esa columna no existe, se devuelve `eliminado=false`.
+- La respuesta es explícita y no incluye contactos, direcciones, coordenadas,
+  `autor_usuario_id` ni rutas internas de Storage. Las fotos son URLs públicas.
+
+#### `GET /api/conversaciones/no-leidas` (CA5, CA7 y CA13, CA16)
+
+`200 { "total": n }`, contando **conversaciones**, no mensajes. Se usa la misma
+regla de lectura y pertenencia que en la bandeja, sin filtrar por pestaña, página
+ni estado del anuncio. Devuelve `0` si no hay ninguna y el entero completo aunque
+sea mayor que 99; la web decide mostrar «99+».
+
+Esta ruta está registrada antes de `/:id`, para no interpretar `no-leidas` como
+un identificador de conversación.
+
+#### `POST /api/conversaciones/:id/leida` (CA6 y CA14)
+
+Sin cuerpo necesario: `204` sin contenido. Se actualiza atómicamente solo la marca
+del centro autenticado (`leida_hasta_comprador` o `leida_hasta_vendedor`) a `now()`,
+con `GREATEST` para no hacerla retroceder. Los campos de centro o fecha del cuerpo
+se ignoran. Otro centro, UUID inválido o conversación inexistente:
+`404 NO_ENCONTRADO` «Conversación no encontrada.».
+
+Es la operación de T77-1 (`routes/conversaciones-anuncio.js` y su repositorio).
+US-65 no la implementa otra vez: la usa al abrir la conversación y comprueba CA14
+en su E2E.
+
+#### Errores comunes y persistencia
+
+- `401 NO_AUTENTICADO`: falta token o no es válido.
+- `403 EMAIL_NO_CONFIRMADO`: cuenta sin confirmar.
+- `503 AUTH_NO_DISPONIBLE`: falta configuración de Auth o no está disponible.
+- `503 BASE_DATOS_NO_DISPONIBLE`: falta repositorio o falla PostgreSQL.
+- `500 ERROR_INTERNO`: una restricción rechaza datos ya validados.
+- `405 METODO_NO_PERMITIDO`: método ajeno al contrato, con `Allow`.
+  La colección admite `GET, POST`; `no-leidas`, `GET`; `:id/leida`, `POST`.
+- Todas las respuestas conservan `Cache-Control: no-store`.
+
+CA15: `20261129090000_conversaciones_indices_bandeja.sql` añade los índices por
+`(centro_comprador_id, ultimo_mensaje_en DESC NULLS LAST)` y
+`(centro_vendedor_id, ultimo_mensaje_en DESC NULLS LAST)`. Las marcas nullable
+`timestamptz` ya existen desde T28-1 y no se vuelven a crear. Su aplicación al
+Supabase compartido exige revisión y ejecución coordinada, con evidencia en la PR.
+`supabase/tests/conversaciones_bandeja.sql` comprueba índices y marcas en la base
+aislada; `backend/test/conversaciones-bandeja-*.test.js` cubre reglas, rutas y errores.
 
 ## Detalle del catálogo (US-24 / T24-1)
 
