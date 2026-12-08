@@ -845,6 +845,20 @@ Cuerpo: `{ "texto": "..." }`. Lo usan el comprador (US-28) y el vendedor (US-77)
 
 ## Avisos (US-116, T116-1)
 
+### Avisos de mensajes (US-47, T47-1)
+
+`POST /api/conversaciones` y `POST /api/conversaciones/:id/mensajes` generan un aviso `mensaje_nuevo` al **otro centro** de la conversación, en la misma transacción del mensaje. La respuesta 201 y su DTO no cambian. Nunca se genera un aviso al autor. Si falla la validación, pertenencia, cuota o la escritura, no se guarda un mensaje ni un aviso parcial.
+
+- Primer mensaje pendiente: «{centro remitente} te ha escrito sobre «{título del anuncio}».».
+- Si ya hay un aviso no leído de esa conversación y destinatario, se incrementa su `contador`, se actualiza `creado_en = now()` y el texto pasa a «{centro} te ha enviado {n} mensajes sobre «{título}».». Se conserva el id: el contador de la campana cuenta avisos, no mensajes, y sigue en 1 para ese grupo.
+- Más de 60 caracteres Unicode en el título: primeros 57 y «…». Los nombres y el título se obtienen del servidor; los textos siguen siendo texto plano.
+- `enlace` es `/mensajes/{conversacion_id}` y `referencia_id` es el id de la conversación.
+- Un `GET /api/conversaciones/:id` correcto, también desde «Mensajes» o mediante sondeo/paginación, marca como leídos todos los avisos `mensaje_nuevo` de esa conversación **del centro de la sesión**. Un 400, 401, 403, 404 o 5xx no los marca. Tras leer, el siguiente mensaje abre un aviso nuevo con contador 1; se conserva el historial.
+
+Se mantienen autenticación y email confirmado de las rutas de conversaciones, sus 400 `DATOS_INVALIDOS`, 401 `NO_AUTENTICADO`, 403 `EMAIL_NO_CONFIRMADO`, 404 `NO_ENCONTRADO`, 409 de apertura y 429 `DEMASIADOS_INTENTOS`; los fallos de PostgreSQL son 503 `BASE_DATOS_NO_DISPONIBLE` (500 `ERROR_INTERNO` si viola una restricción con datos ya validados). Las respuestas de `/api/avisos` conservan sus seis campos públicos: el contador de mensajes se refleja en `texto`, no añade campos al DTO de US-116.
+
+Persistencia: `20261208090000_avisos_mensajes_contador.sql` añade `avisos.contador integer NOT NULL DEFAULT 1` con CHECK positivo e índice único parcial por centro/conversación para mensajes no leídos. Los avisos de pedidos no se agrupan. Envíos y aperturas usan la misma clave de bloqueo transaccional de PostgreSQL para evitar perder incrementos o marcar mensajes posteriores como leídos.
+
 Avisos de la campana del centro de la sesión (`docs/especificacion/E07-E09-entrega-y-avisos.md`, US-116). Todas las rutas usan `requireAuth` (`401 NO_AUTENTICADO`). Leer los avisos no exige el email confirmado; marcarlos sí (`403 EMAIL_NO_CONFIRMADO`, CA17). Fallos de PostgreSQL: `503 BASE_DATOS_NO_DISPONIBLE`. Con otro método, `405 METODO_NO_PERMITIDO` con `Allow`.
 
 Objeto `aviso` (CA10):

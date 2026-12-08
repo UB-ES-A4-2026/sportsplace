@@ -1,6 +1,7 @@
 import { ApiError, errorInterno } from '../errors.js';
 import { anuncioNoEncontrado } from './anuncios.js';
 import { databaseUnavailable } from './centros.js';
+import { avisarMensaje, bloquearAvisosConversacion, leerAvisosConversacion } from '../services/avisos-mensajes.js';
 
 // E05 · US-28 (T28-2): conversaciones entre el centro interesado y el centro
 // que ofrece un anuncio, y sus mensajes. Las tablas son las de T28-1
@@ -203,6 +204,8 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
 
         const mensaje = await insertarMensaje(cliente, { conversacionId: nueva.id, centroId, usuarioId, texto });
         const fila = await conversacionDe(cliente, nueva.id, centroId);
+        await avisarMensaje(cliente, { conversacionId: nueva.id, centroAutorId: centroId,
+          centroDestinatarioId: fila.otro_centro_id, titulo: fila.titulo });
         return { conversacion: aConversacion(fila, centroId, urlFoto), mensaje };
       }));
     },
@@ -211,25 +214,26 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
     // Sin cursor, los 50 más recientes; con `antes`, los 50 anteriores a ese
     // mensaje; con `despues`, todos los posteriores (el sondeo de CA14).
     async obtener(usuarioId, id, { antes, despues } = {}) {
-      return ejecutar('leer la conversación', async () => {
-        const centroId = await centroDe(database, usuarioId);
-        const fila = await conversacionDe(database, id, centroId);
+      return ejecutar('leer la conversación', () => database.transaction(async (cliente) => {
+        const centroId = await centroDe(cliente, usuarioId);
+        const fila = await conversacionDe(cliente, id, centroId);
         if (!fila) throw conversacionNoEncontrada();
 
         const cursorId = antes ?? despues;
         if (cursorId) {
-          const { rowCount } = await database.query(
+          const { rowCount } = await cliente.query(
             'SELECT 1 FROM public.mensajes WHERE id = $1 AND conversacion_id = $2',
             [cursorId, id],
           );
           if (rowCount === 0) throw cursorNoValido(antes ? 'antes' : 'despues');
         }
+        await bloquearAvisosConversacion(cliente, id, centroId);
 
         const cursor = '(SELECT creado_en, id FROM public.mensajes WHERE id = $2)';
         let filas;
         let hayAnteriores;
         if (despues) {
-          ({ rows: filas } = await database.query(
+          ({ rows: filas } = await cliente.query(
             `SELECT ${COLUMNAS_MENSAJE} FROM public.mensajes
              WHERE conversacion_id = $1 AND (creado_en, id) > ${cursor}
              ORDER BY creado_en, id`,
@@ -238,7 +242,7 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
           // El propio cursor es anterior a los devueltos.
           hayAnteriores = true;
         } else {
-          const { rows } = await database.query(
+          const { rows } = await cliente.query(
             `SELECT ${COLUMNAS_MENSAJE} FROM public.mensajes
              WHERE conversacion_id = $1 ${antes ? `AND (creado_en, id) < ${cursor}` : ''}
              ORDER BY creado_en DESC, id DESC
@@ -249,12 +253,14 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
           filas = rows.slice(0, MENSAJES_POR_PAGINA).reverse();
         }
 
-        return {
+        const resultado = {
           conversacion: aConversacion(fila, centroId, urlFoto),
           mensajes: filas.map((mensaje) => aMensaje(mensaje, centroId)),
           hay_anteriores: hayAnteriores,
         };
-      });
+        await leerAvisosConversacion(cliente, id, centroId);
+        return resultado;
+      }));
     },
 
     // CA25, CA26, CA31, CA33 y CA34: escriben los dos centros de la
@@ -266,7 +272,10 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
         if (!fila) throw conversacionNoEncontrada();
         await bloquearCentro(cliente, centroId);
         await comprobarLimite(cliente, centroId);
-        return insertarMensaje(cliente, { conversacionId: id, centroId, usuarioId, texto });
+        const mensaje = await insertarMensaje(cliente, { conversacionId: id, centroId, usuarioId, texto });
+        await avisarMensaje(cliente, { conversacionId: id, centroAutorId: centroId,
+          centroDestinatarioId: fila.otro_centro_id, titulo: fila.titulo });
+        return mensaje;
       }));
     },
   };

@@ -6,8 +6,8 @@ import {
 
 // US-28 (T28-2): repositorio de conversaciones con un doble de la base de datos.
 // `responder(sql, values)` devuelve las filas de cada consulta según su SQL.
-const CENTRO_B = 'centro-b';
-const CENTRO_A = 'centro-a';
+const CENTRO_B = '9e8d7c6b-5a49-4382-9716-05f4e3d2c1b0';
+const CENTRO_A = '1b2c3d4e-5f60-4a71-8b92-a3b4c5d6e7f8';
 const ANUNCIO = '6b1f0c1e-2a4d-4c7e-9f53-0d2b7c1a9e10';
 const CONVERSACION = '0f4e5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b';
 const urlFoto = (ruta) => `https://proyecto.supabase.co/storage/v1/object/public/anuncios/${ruta}`;
@@ -76,6 +76,9 @@ function base(cambios = {}) {
   };
   return (sql) => {
     if (sql.startsWith('SELECT id FROM public.centros')) return respuestas.centro;
+    if (sql.startsWith('SELECT nombre FROM public.centros')) return [{ nombre: 'Club Bàsquet Gràcia' }];
+    if (sql.startsWith('INSERT INTO public.avisos')) return [{ id: 'aviso-1', tipo: 'mensaje_nuevo',
+      texto: 'Aviso', enlace: `/mensajes/${CONVERSACION}`, leido_en: null, creado_en: new Date() }];
     if (sql.startsWith('SELECT id, centro_id, estado FROM public.anuncios')) return respuestas.anuncio;
     if (sql.includes('pg_advisory_xact_lock')) return [{}];
     if (sql.includes('AS recientes')) return respuestas.recientes;
