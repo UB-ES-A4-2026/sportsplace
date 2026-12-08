@@ -102,6 +102,54 @@ async function rechaza(promesa, status, code) {
 
 const sqls = (db) => db.log.map((entrada) => entrada.sql);
 
+test('US-47 CA7: si falla crear el aviso, crear conversación y mensaje revierte la transacción', async () => {
+  const db = fakeDatabase(base());
+  const query = db.query;
+  db.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.startsWith('INSERT INTO public.avisos')) throw Object.assign(new Error('fallo controlado'), { code: '08006' });
+    return result;
+  };
+  await rechaza(createConversacionesRepository(db).crear('usuario-b', { anuncioId: ANUNCIO, texto: 'Hola' }), 503, 'BASE_DATOS_NO_DISPONIBLE');
+  assert.ok(sqls(db).some((sql) => sql.startsWith('INSERT INTO public.mensajes')));
+  assert.equal(sqls(db).at(-1), 'ROLLBACK');
+});
+
+test('US-47 CA7: fallo de integridad del aviso al responder produce 500 y ROLLBACK', async () => {
+  const db = fakeDatabase(base());
+  const query = db.query;
+  db.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.startsWith('INSERT INTO public.avisos')) throw Object.assign(new Error('fallo controlado'), { code: '23514' });
+    return result;
+  };
+  await rechaza(createConversacionesRepository(db).enviar('usuario-b', CONVERSACION, { texto: 'Hola' }), 500, 'ERROR_INTERNO');
+  assert.equal(sqls(db).at(-1), 'ROLLBACK');
+});
+
+test('US-47 CA6: un fallo al marcar leído hace fallar el GET y revierte su transacción', async () => {
+  const db = fakeDatabase(base());
+  const query = db.query;
+  db.query = async (sql, values) => {
+    const result = await query(sql, values);
+    if (sql.startsWith('UPDATE public.avisos')) throw Object.assign(new Error('fallo controlado'), { code: '08006' });
+    return result;
+  };
+  await rechaza(createConversacionesRepository(db).obtener('usuario-b', CONVERSACION), 503, 'BASE_DATOS_NO_DISPONIBLE');
+  assert.equal(sqls(db).at(-1), 'ROLLBACK');
+});
+
+test('US-47 CA6: una conversación ajena o cursor de otra conversación no marca avisos', async () => {
+  const ajeno = fakeDatabase(base({ conversacion: [] }));
+  await rechaza(createConversacionesRepository(ajeno).obtener('usuario-b', CONVERSACION), 404, 'NO_ENCONTRADO');
+  const cursorAjeno = fakeDatabase(base());
+  await rechaza(createConversacionesRepository(cursorAjeno).obtener('usuario-b', CONVERSACION, { antes: 'otro' }), 400, 'DATOS_INVALIDOS');
+  for (const db of [ajeno, cursorAjeno]) {
+    assert.equal(sqls(db).some((sql) => sql.startsWith('UPDATE public.avisos')), false);
+    assert.equal(sqls(db).at(-1), 'ROLLBACK');
+  }
+});
+
 test('CA23 y CA24: objetos conversacion y mensaje', () => {
   assert.deepEqual(aConversacion(filaConversacion, CENTRO_B, urlFoto), {
     id: CONVERSACION,

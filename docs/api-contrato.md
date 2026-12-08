@@ -843,9 +843,7 @@ Cuerpo: `{ "texto": "..." }`. Lo usan el comprador (US-28) y el vendedor (US-77)
 - `400 DATOS_INVALIDOS` (`details.texto`), `404 NO_ENCONTRADO` (como en el `GET`), `429 DEMASIADOS_INTENTOS`.
 - `409 CENTRO_ELIMINADO` si el otro centro está eliminado [Depende de US-11].
 
-## Avisos (US-116, T116-1)
-
-### Avisos de mensajes (US-47, T47-1)
+## Avisos de mensajes (US-47, T47-1)
 
 `POST /api/conversaciones` y `POST /api/conversaciones/:id/mensajes` generan un aviso `mensaje_nuevo` al **otro centro** de la conversación, en la misma transacción del mensaje. La respuesta 201 y su DTO no cambian. Nunca se genera un aviso al autor. Si falla la validación, pertenencia, cuota o la escritura, no se guarda un mensaje ni un aviso parcial.
 
@@ -858,6 +856,10 @@ Cuerpo: `{ "texto": "..." }`. Lo usan el comprador (US-28) y el vendedor (US-77)
 Se mantienen autenticación y email confirmado de las rutas de conversaciones, sus 400 `DATOS_INVALIDOS`, 401 `NO_AUTENTICADO`, 403 `EMAIL_NO_CONFIRMADO`, 404 `NO_ENCONTRADO`, 409 de apertura y 429 `DEMASIADOS_INTENTOS`; los fallos de PostgreSQL son 503 `BASE_DATOS_NO_DISPONIBLE` (500 `ERROR_INTERNO` si viola una restricción con datos ya validados). Las respuestas de `/api/avisos` conservan sus seis campos públicos: el contador de mensajes se refleja en `texto`, no añade campos al DTO de US-116.
 
 Persistencia: `20261208090000_avisos_mensajes_contador.sql` añade `avisos.contador integer NOT NULL DEFAULT 1` con CHECK positivo e índice único parcial por centro/conversación para mensajes no leídos. Los avisos de pedidos no se agrupan. Envíos y aperturas usan la misma clave de bloqueo transaccional de PostgreSQL para evitar perder incrementos o marcar mensajes posteriores como leídos.
+
+Pruebas: `backend/test/avisos-mensajes.test.js`, casos de US-47 en `backend/test/conversaciones-repositorio.test.js` y `supabase/tests/avisos_mensajes.sql`. `npm --prefix backend run test:avisos-mensajes:sql` comprueba HTTP y PostgreSQL real en el entorno local aislado; fuerza con `pg_blocking_pids` dos envíos y una apertura simultánea con otro envío. También comprueba los 400/401/403/404/409/429/500/503 y el rollback tras escrituras reales. Está incluido en el job E2E del CI.
+
+## Avisos (US-116, T116-1)
 
 Avisos de la campana del centro de la sesión (`docs/especificacion/E07-E09-entrega-y-avisos.md`, US-116). Todas las rutas usan `requireAuth` (`401 NO_AUTENTICADO`). Leer los avisos no exige el email confirmado; marcarlos sí (`403 EMAIL_NO_CONFIRMADO`, CA17). Fallos de PostgreSQL: `503 BASE_DATOS_NO_DISPONIBLE`. Con otro método, `405 METODO_NO_PERMITIDO` con `Allow`.
 
