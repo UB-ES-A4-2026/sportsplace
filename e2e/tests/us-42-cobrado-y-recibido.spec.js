@@ -12,7 +12,7 @@ import { loadTestEnvironment } from '../environment.js';
 import {
   A1, A2, INEXISTENTE, anuncio, autorizacion, boton, datosCentro, estadoDelPedido, getPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
-import { SIN_PERMISO, TRANSICION, anuncioConPedido, cambiarEstado, errorDe, pedido, tokenSinConfirmar } from '../pedidos-respuesta.js';
+import { SIN_PERMISO, TRANSICION, anuncioConPedido, cambiarEstado, errorDe, pedido } from '../pedidos-respuesta.js';
 
 const YA_PAGADO = 'Este pedido ya consta como cobrado.';
 const DONACION = 'Las donaciones no se cobran.';
@@ -235,7 +235,7 @@ test('US-80 · CA4 · 200 con el pedido y su «pagado_en»; también desde «rec
   }
 });
 
-test('US-80 · CA5 · 401, 403 sin confirmar, 404 y 409 en rechazado o cancelado', async ({ request, cuentas }) => {
+test('US-80 · CA5 · 401, 404 y 409 en rechazado o cancelado', async ({ request, cuentas }) => {
   const { a } = await tokens(request, cuentas);
   const { id } = await pedidoAceptado();
   await errorDe(await marcarPagado(request, null, id), 401, 'NO_AUTENTICADO');
@@ -253,9 +253,8 @@ test('US-80 · CA5 · 401, 403 sin confirmar, 404 y 409 en rechazado o cancelado
   }
   expect((await pedido(db, id)).pagado_en).toBeNull();
 
-  const sinConfirmar = await tokenSinConfirmar(request, cuentas);
-  test.skip(!sinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await marcarPagado(request, sinConfirmar, id), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-cobrado-recibido.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });
 
 test('US-80 · CA6 · la marca no se puede quitar', async ({ request, cuentas }) => {
@@ -420,13 +419,12 @@ test('US-80 · CA9 y US-42 · CA9 · «Pagado» y «Recibido» junto al estado e
   }
 });
 
-test('US-42 · CA12 · 401 sin sesión y 403 con el email sin confirmar', async ({ request, cuentas }) => {
+test('US-42 · CA12 · 401 sin sesión', async ({ request }) => {
   const { id } = await pedidoAceptado();
   await errorDe(await recibir(request, null, id), 401, 'NO_AUTENTICADO');
   expect((await pedido(db, id)).estado).toBe('aceptado');
-  const sinConfirmar = await tokenSinConfirmar(request, cuentas);
-  test.skip(!sinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await recibir(request, sinConfirmar, id), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-cobrado-recibido.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });
 
 test('US-42 · CA13 · la BD no deja un pedido «recibido» sin «recibido_en»', async () => {

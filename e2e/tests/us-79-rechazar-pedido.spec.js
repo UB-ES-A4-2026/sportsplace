@@ -1,7 +1,6 @@
 // T33-6 · E2E de US-79 (rechazar un pedido que recibo indicando el motivo). Casos: docs/especificacion/E06
 // (US-79). Los pedidos se insertan en la BD como pendientes: B pide 10 petos de A2 (o 4 balones de A1) a A.
-// Los casos se omiten mientras no estén en la rama la tabla `pedidos` (T32-1),
-// `POST /api/pedidos/:id/rechazar` (T33-2), la pantalla `/pedidos/:id` (T32-5) o sus botones (T33-5).
+// Ningún caso se omite por detección de pieza (#370).
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
@@ -11,7 +10,7 @@ import {
 } from '../pedidos.js';
 import {
   EXPLICA, LARGO, MOTIVOS_RECHAZO, SIN_PERMISO, SIN_STOCK, TRANSICION, aceptar, anuncioConPedido, cambiarEstado,
-  contarAcciones, errorDe, pedido, rechazar, tokenSinConfirmar,
+  contarAcciones, errorDe, pedido, rechazar,
 } from '../pedidos-respuesta.js';
 
 const DIALOGO = 'Rechazar el pedido';
@@ -238,8 +237,8 @@ test('US-79 · CA9 · resto de errores como al aceptar', async ({ request, cuent
   for (const otro of [ajeno.id, INEXISTENTE]) {
     await errorDe(await rechazar(request, tokens.a, otro, datos), 404, 'NO_ENCONTRADO');
   }
-  const token = await tokenSinConfirmar(request, cuentas);
-  if (token) await errorDe(await rechazar(request, token, id, datos), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-responder.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
   expect((await pedido(db, id)).estado).toBe('pendiente');
 });
 

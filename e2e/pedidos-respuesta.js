@@ -73,12 +73,6 @@ export async function errorDe(res, status, code) {
   return error;
 }
 
-// Token del centro sin confirmar; null si el entorno no le deja entrar.
-export async function tokenSinConfirmar(request, cuentas) {
-  const login = await request.post('/api/auth/login', { data: { email: cuentas.sinConfirmar, password: cuentas.password } });
-  return login.ok() ? (await login.json()).sesion?.access_token ?? null : null;
-}
-
 export async function telefonoDe(db, centroId) {
   const { rows } = await db.query('SELECT telefono FROM public.centros WHERE id = $1', [centroId]);
   return rows[0]?.telefono ?? null;

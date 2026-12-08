@@ -1,8 +1,7 @@
 // T32-6 · E2E de US-32 (pedir unidades de un anuncio). Casos: docs/especificacion/E06 (US-32).
 // A vende (A1, venta de 8,50 € con 12 unidades; A2, donación con 30) y B pide. Cada caso crea sus anuncios
 // y al acabar se retiran y se borran sus pedidos.
-// Los casos se omiten mientras su pieza no esté en la rama: tabla `pedidos` (T32-1), `POST /api/pedidos`
-// (T32-2), «Pedir» y el formulario `/anuncios/:id/pedir` (T32-4) y la pantalla `/pedidos/:id` (T32-5).
+// Ningún caso se omite por detección de pieza (#370).
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
@@ -363,18 +362,14 @@ test('US-32 · CA15 · se cobra el precio que hay en la BD al enviar', async ({ 
   expect((await res.json()).pedido).toMatchObject({ precio_unitario_centimos: 1000, total_centimos: 4000 });
 });
 
-test('US-32 · CA16 · sesión y email confirmado', async ({ request, cuentas }) => {
+test('US-32 · CA16 · sin sesión, 401', async ({ request, cuentas }) => {
   await conApi(request, cuentas);
   const a1 = await nuevoAnuncio();
   const sinToken = await postPedido(request, null, cuerpoPedido(a1, { columnas }));
   expect(sinToken.status()).toBe(401);
   expect((await sinToken.json()).error.code).toBe('NO_AUTENTICADO');
-  const login = await request.post('/api/auth/login', { data: { email: cuentas.sinConfirmar, password: cuentas.password } });
-  const tokenSinConfirmar = login.ok() ? (await login.json()).sesion?.access_token : null;
-  test.skip(!tokenSinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  const sinConfirmar = await postPedido(request, tokenSinConfirmar, cuerpoPedido(a1, { columnas }));
-  expect(sinConfirmar.status()).toBe(403);
-  expect((await sinConfirmar.json()).error.code).toBe('EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-crear.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });
 
 test('US-32 · CA17 · 400 DATOS_INVALIDOS por campo', async ({ request, cuentas }) => {
