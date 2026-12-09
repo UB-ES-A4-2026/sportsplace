@@ -4,7 +4,13 @@ import '../../pruebas/dom.js';
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 
-const estado = { usuario: { id: 'u-1', email: 'centro@ejemplo.test' }, pendientes: 0, noLeidas: 0 };
+const estado = { usuario: { id: 'u-1', email: 'centro@ejemplo.test' }, pendientes: 0, noLeidas: 0, avisos: 0 };
+
+// US-116: la campana pide el contador de avisos a la API (`fetch` simulado).
+globalThis.fetch = async (url) => {
+  if (new URL(url, 'http://localhost').pathname === '/api/avisos/contador') return Response.json({ no_leidos: estado.avisos });
+  return new Response('', { status: 404 });
+};
 
 mock.module(new URL('../auth/useAuth.js', import.meta.url).href, {
   namedExports: { useAuth: () => ({ usuario: estado.usuario, cargando: false, cerrarSesion: async () => {} }) },
@@ -19,7 +25,7 @@ mock.module(new URL('../centro/useCentro.js', import.meta.url).href, {
   namedExports: { useCentro: () => ({ centro: { id: 'c-1', nombre: 'Club Natació Exemple' } }) },
 });
 
-const { cleanup, fireEvent, render, screen } = await import('@testing-library/react');
+const { act, cleanup, fireEvent, render, screen } = await import('@testing-library/react');
 const { MemoryRouter, Route, Routes } = await import('react-router');
 const { default: Layout } = await import('./Layout.jsx');
 
@@ -45,6 +51,7 @@ beforeEach(() => {
   estado.usuario = { id: 'u-1', email: 'centro@ejemplo.test' };
   estado.pendientes = 0;
   estado.noLeidas = 0;
+  estado.avisos = 0;
 });
 afterEach(cleanup);
 
@@ -147,5 +154,32 @@ describe('Layout · «Mensajes» con la burbuja de no leídas (US-65 CA1 y CA7)'
     estado.usuario = null;
     pintar('/');
     assert.equal(screen.queryByRole('link', { name: /^Mensajes/ }), null);
+  });
+});
+
+describe('Layout · campana de avisos (US-116)', () => {
+  const campana = () => screen.getByRole('button', { name: /^Avisos \(\d+ sin leer\)$/ });
+
+  test('va entre «Mensajes» y «Publicar anuncio», con «Avisos (0 sin leer)» y sin insignia', async () => {
+    await act(async () => { pintar(); });
+    const acciones = campana().closest('.menu-acciones');
+    assert.ok(acciones.firstElementChild.contains(campana()));
+    assert.equal(acciones.children[1].textContent, 'Publicar anuncio');
+    assert.equal(campana().getAttribute('aria-label'), 'Avisos (0 sin leer)');
+    assert.equal(campana().querySelector('.campana-insignia'), null);
+  });
+
+  test('con avisos sin leer: la insignia y el punto rojo de «Menú»', async () => {
+    estado.avisos = 4;
+    let vista;
+    await act(async () => { vista = pintar(); });
+    assert.equal(campana().querySelector('.campana-insignia').textContent, '4');
+    assert.ok(punto(vista.container));
+  });
+
+  test('sin sesión no hay campana', async () => {
+    estado.usuario = null;
+    await act(async () => { pintar('/'); });
+    assert.equal(screen.queryByRole('button', { name: /^Avisos/ }), null);
   });
 });
