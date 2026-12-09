@@ -9,7 +9,7 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import { INEXISTENTE, autorizacion, datosCentro, tokenDe } from '../pedidos.js';
-import { errorDe, tokenSinConfirmar } from '../pedidos-respuesta.js';
+import { errorDe } from '../pedidos-respuesta.js';
 
 const PREFIJO = 'QA US-116 ·';
 const ENLACE = '/pedidos';
@@ -565,17 +565,9 @@ test.describe('US-116 · Veo mis avisos en la campana y en la página de avisos'
     }
   });
 
-  // Si Supabase no da sesión a la cuenta sin confirmar, este caso lo cubre backend/test/avisos-api.test.js.
-  test('CA17 · sin email confirmado se leen pero no se marcan', async ({ request, cuentas }) => {
-    const [suyo] = await insertarAvisos(centros.sinConfirmar, 1);
-    const token = await tokenSinConfirmar(request, cuentas);
-    test.skip(!token, 'El centro sin confirmar no obtiene token en este entorno.');
-    expect((await contador(request, token)).status()).toBe(200);
-    expect((await lista(request, token)).status()).toBe(200);
-    await errorDe(await leer(request, token, suyo.id), 403, 'EMAIL_NO_CONFIRMADO');
-    await errorDe(await leerTodos(request, token), 403, 'EMAIL_NO_CONFIRMADO');
-    expect((await avisoEnBD(suyo.id)).leido_en).toBeNull();
-  });
+  // El 403 EMAIL_NO_CONFIRMADO de leer y leer-todos lo cubren los tests del backend (avisos-api.test.js): con
+  // `enable_confirmations`, el centro sin confirmar no obtiene token y el login ya responde 403 (probado en
+  // `infraestructura` y US-04). #370.
 
   // ============================================================== datos (CA10 y CA18)
 
