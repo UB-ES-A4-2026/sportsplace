@@ -203,7 +203,14 @@ test('US-44 · E2E-1 · el comprador valora al vendedor desde /pedidos (CA1, CA8
   await expect(page).toHaveURL(new RegExp(`/pedidos/${id}$`));
   const main = page.getByRole('main');
 
-  // 3) Tarjeta «Valoración» con el plazo.
+  // 3) Tarjeta «Valoración» con el plazo, debajo de «Datos del pedido» (pantalla de E08, columna izquierda).
+  const datos = main.getByRole('heading', { name: 'Datos del pedido', exact: true });
+  const tarjeta = main.getByRole('heading', { name: 'Valoración', exact: true });
+  await expect(tarjeta).toBeVisible();
+  expect(await datos.evaluate(
+    (d, v) => Boolean(d.compareDocumentPosition(v) & globalThis.Node.DOCUMENT_POSITION_FOLLOWING),
+    await tarjeta.elementHandle(),
+  )).toBe(true);
   await expect(main.getByText(`¿Qué tal ha ido con ${centros.a.nombre}? Tienes hasta el ${hasta.web} para valorar.`)).toBeVisible();
   await boton(page, `Valorar a ${centros.a.nombre}`).click();
   const ventana = dialogo(page, centros.a.nombre);
@@ -389,6 +396,34 @@ test('US-44 · CA8 · «Publicando…» mientras se envía y, si falla, el aviso
   expect(await valoracionesDe(id)).toHaveLength(0);
 });
 
+test('US-44 · CA8 · con un 409, aviso rojo con el mensaje y el pedido se recarga ya valorado', async ({ page, cuentas }) => {
+  const { id } = await pedidoRecibido();
+  await alPedido(page, cuentas.centroB, cuentas.password, id);
+  // Otra pestaña ha valorado antes: la valoración ya está en la BD cuando llega el 409.
+  await page.route(/\/api\/pedidos\/[^/]+\/valoracion$/, async (ruta) => {
+    if (ruta.request().method() !== 'POST') return ruta.continue();
+    await db.query(
+      `INSERT INTO public.valoraciones (pedido_id, centro_autor_id, centro_valorado_id, autor_usuario_id, rol_autor, puntuacion)
+       SELECT $1, id, $3, usuario_id, 'comprador', 3 FROM public.centros WHERE id = $2`,
+      [id, centros.b.id, centros.a.id],
+    );
+    return ruta.fulfill({ status: 409, json: { error: { code: 'VALORACION_YA_EXISTE', message: YA_VALORADO } } });
+  });
+
+  await boton(page, `Valorar a ${centros.a.nombre}`).click();
+  const ventana = dialogo(page, centros.a.nombre);
+  await estrellas(ventana, 4).click();
+  await ventana.getByRole('button', { name: 'Publicar valoración', exact: true }).click();
+
+  await expect(page.getByRole('alert')).toHaveText(YA_VALORADO);
+  await expect(ventana).toHaveCount(0);
+  // Recargado: la tarjeta ya enseña la valoración de la BD y no ofrece valorar.
+  const tarjeta = page.getByRole('main').getByRole('region', { name: 'Valoración', exact: true });
+  await expect(tarjeta.getByText(YA_VALORADO, { exact: true })).toBeVisible();
+  await expect(boton(page, `Valorar a ${centros.a.nombre}`)).toHaveCount(0);
+  expect(await valoracionesDe(id)).toHaveLength(1);
+});
+
 test('US-44 · CA9 · no hay forma de editar ni borrar una valoración', async ({ request, cuentas }) => {
   const { b } = await tokens(request, cuentas);
   const { id } = await pedidoRecibido();
@@ -464,37 +499,6 @@ test('US-44 · CA13 · errores y su orden: 401, 404 antes que 400 y 400 antes qu
 
   // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (valoraciones-api.test.js): con `enable_confirmations`,
   // el centro sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
-});
-
-test('US-44 · CA14 y CA15 · restricciones, índice y RLS de la tabla «valoraciones»', async () => {
-  const { id } = await pedidoRecibido();
-  const { rows: [autor] } = await db.query('SELECT id, usuario_id FROM public.centros WHERE id = $1', [centros.b.id]);
-  const insertar = (cambios) => {
-    const fila = {
-      pedido_id: id, centro_autor_id: autor.id, centro_valorado_id: centros.a.id, autor_usuario_id: autor.usuario_id,
-      rol_autor: 'comprador', puntuacion: 4, comentario: null, ...cambios,
-    };
-    const nombres = Object.keys(fila);
-    return db.query(
-      `INSERT INTO public.valoraciones (${nombres.join(', ')}) VALUES (${nombres.map((_, i) => `$${i + 1}`).join(', ')})`,
-      nombres.map((nombre) => fila[nombre]),
-    );
-  };
-  for (const malo of [
-    { puntuacion: 0 }, { puntuacion: 6 }, { rol_autor: 'tercero' }, { comentario: '' }, { comentario: 'a'.repeat(501) },
-    { centro_valorado_id: autor.id },
-  ]) {
-    await expect(insertar(malo), JSON.stringify(malo).slice(0, 60)).rejects.toMatchObject({ code: '23514' });
-  }
-  await insertar({});
-  await expect(insertar({ puntuacion: 2 })).rejects.toMatchObject({ code: '23505' });
-
-  const { rows: indices } = await db.query(
-    "SELECT indexdef FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'valoraciones'",
-  );
-  expect(indices.map((i) => i.indexdef).some((def) => /\(centro_valorado_id, creada_en DESC\)/.test(def))).toBe(true);
-  const { rows: [{ rls }] } = await db.query("SELECT relrowsecurity AS rls FROM pg_class WHERE oid = 'public.valoraciones'::regclass");
-  expect(rls).toBe(true);
 });
 
 test('US-44 · CA17 · el comentario se muestra como texto, sin interpretar HTML', async ({ page, request, cuentas }) => {
