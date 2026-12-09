@@ -1,4 +1,6 @@
+import { PLANTILLAS_PEDIDO } from '../avisos/plantillas.js';
 import { ApiError, errorInterno } from '../errors.js';
+import { crearAviso } from '../services/avisos.js';
 import { aPedido } from '../services/serializar-pedido.js';
 import { comprobarTransicion, transicionNoPermitida } from '../services/transiciones-pedido.js';
 import { validarMetodoPago } from '../validation/pedidos.js';
@@ -49,6 +51,29 @@ const TRANSICIONES = Object.freeze({
   recibir: `UPDATE public.pedidos SET estado = 'recibido', recibido_en = now(), actualizado_en = now()
     WHERE id = $1 AND estado = 'aceptado'
     RETURNING id`,
+});
+
+// US-83 CA3 y CA5: cada transición crea un aviso al otro centro con el cliente
+// de su transacción; si la transición falla, el ROLLBACK se lleva el aviso.
+// `autor_centro_id` es el centro que actúa: crearAviso (US-116 CA11) no le avisa.
+// CA7: los nombres y el título se copian en el texto del pedido ya actualizado.
+// Con nombres de hasta 160 caracteres (registro) y el título cortado a 60, el
+// texto más largo cabe en los 300 de avisos.texto.
+function avisar(client, { destinatario, autor, plantilla }) {
+  return crearAviso(client, { centro_id: destinatario.id, autor_centro_id: autor.id, ...plantilla });
+}
+
+// Avisos de las transiciones que pasan por `transicion`. marcar_pagado no avisa
+// (decisión pendiente de US-83: tipo pedido_cobrado).
+const AVISOS_TRANSICION = Object.freeze({
+  // US-42 → al vendedor.
+  recibir: (pedido) => ({
+    destinatario: pedido.vendedor,
+    autor: pedido.comprador,
+    plantilla: PLANTILLAS_PEDIDO.pedidoRecibido({
+      pedidoId: pedido.id, comprador: pedido.comprador.nombre, titulo: pedido.anuncio.titulo,
+    }),
+  }),
 });
 
 // E06: si el UPDATE condicional no cambia nada, el 409 lleva el estado real
@@ -163,7 +188,9 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
         const { rows: actualizados } = await client.query(TRANSICIONES[accion], [id]);
         if (actualizados.length === 0) throw transicionNoPermitida(await estadoReal(client, id, pedido.estado));
         const { rows: despues } = await client.query(SELECT_DETALLE, [usuarioId, id]);
-        return aDetalle(despues);
+        const actualizado = aDetalle(despues);
+        if (AVISOS_TRANSICION[accion]) await avisar(client, AVISOS_TRANSICION[accion](actualizado));
+        return actualizado;
       });
     } catch (error) {
       if (error instanceof ApiError) throw error;
@@ -191,7 +218,16 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
           const metodoPago = validarMetodoPago(datos, anuncio.modalidad);
           const id = await insertarPedido(client, anuncio, datos, metodoPago);
           const { rows } = await client.query(SELECT_DETALLE, [usuarioId, id]);
-          return aDetalle(rows);
+          const pedido = aDetalle(rows);
+          // US-83 CA1: pedido_nuevo → al vendedor.
+          await avisar(client, {
+            destinatario: pedido.vendedor,
+            autor: pedido.comprador,
+            plantilla: PLANTILLAS_PEDIDO.pedidoNuevo({
+              pedidoId: pedido.id, comprador: pedido.comprador.nombre, unidades: pedido.unidades, titulo: pedido.anuncio.titulo,
+            }),
+          });
+          return pedido;
         });
       } catch (error) {
         if (error instanceof ApiError) throw error;
@@ -203,10 +239,42 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
 
     // US-108 (CA10-CA14): el pedido visto por el centro de la sesión, que tiene
     // que ser su comprador o su vendedor.
+    // US-83 CA6 (T83-2): solo si el pedido se puede ver, se marcan leídos los
+    // avisos no leídos de ese centro que apuntan a él (también los de US-118).
+    // Un 404 no marca nada, ni siquiera avisos de otro centro con ese id.
+    // Lectura y marcado van en una transacción que bloquea antes la fila del
+    // pedido (FOR SHARE). Las transiciones la bloquean FOR UPDATE y crean su
+    // aviso en esa misma transacción, así que una espera a la otra: o el GET
+    // termina antes y el aviso de la transición se crea después, sin leer, o la
+    // transición termina antes y el GET ya ve el estado nuevo al marcar su aviso.
+    // Nunca se marca leído un aviso de un cambio que la respuesta no muestra.
     async obtener(usuarioId, id) {
       if (!esIdDePedido(id)) throw pedidoNoEncontrado();
-      const { rows } = await consultar(SELECT_DETALLE, [usuarioId, id]);
-      return aDetalle(rows);
+      try {
+        return await database.transaction(async (client) => {
+          const { rows: visibles } = await client.query(
+            `SELECT p.id FROM public.pedidos p
+             JOIN public.centros yo ON yo.usuario_id = $1
+               AND yo.id IN (p.comprador_centro_id, p.vendedor_centro_id)
+             WHERE p.id = $2 FOR SHARE OF p`,
+            [usuarioId, id],
+          );
+          if (visibles.length === 0) throw pedidoNoEncontrado();
+          // Consulta nueva tras obtener el bloqueo: lee lo ya confirmado.
+          const { rows } = await client.query(SELECT_DETALLE, [usuarioId, id]);
+          const pedido = aDetalle(rows);
+          await client.query(
+            `UPDATE public.avisos SET leido_en = now()
+             WHERE centro_id = $1 AND referencia_id = $2 AND leido_en IS NULL`,
+            [rows[0].centro_id, id],
+          );
+          return pedido;
+        });
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error(`Error de PostgreSQL en pedidos: ${error?.code ?? 'error desconocido'}`);
+        throw databaseUnavailable();
+      }
     },
 
     // US-80 CA4 y CA5: el vendedor marca como cobrada una venta aceptada o recibida.
@@ -230,7 +298,29 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
         pedidoId: id,
         centroId: centro.id,
         comprobar: (pedido) => comprobarTransicion(pedido, centro.id, 'aceptar'),
-        obtenerResultado: async (client) => aDetalle((await client.query(SELECT_DETALLE, [usuarioId, id])).rows),
+        obtenerResultado: async (client, { rechazados }) => {
+          const pedido = aDetalle((await client.query(SELECT_DETALLE, [usuarioId, id])).rows);
+          // US-83 CA1: pedido_aceptado → al comprador.
+          await avisar(client, {
+            destinatario: pedido.comprador,
+            autor: pedido.vendedor,
+            plantilla: PLANTILLAS_PEDIDO.pedidoAceptado({
+              pedidoId: pedido.id, vendedor: pedido.vendedor.nombre, titulo: pedido.anuncio.titulo,
+            }),
+          });
+          // US-83 CA3: cada pedido rechazado por el sistema (US-34 CA4) avisa a su
+          // comprador; el vendedor que acepta no recibe nada de esos rechazos.
+          for (const rechazado of rechazados) {
+            await avisar(client, {
+              destinatario: { id: rechazado.comprador_centro_id },
+              autor: pedido.vendedor,
+              plantilla: PLANTILLAS_PEDIDO.pedidoRechazadoSinUnidades({
+                pedidoId: rechazado.id, titulo: rechazado.titulo_anuncio,
+              }),
+            });
+          }
+          return pedido;
+        },
       });
     },
 
@@ -265,7 +355,16 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
             // Con el FOR UPDATE no debería pasar; si pasa, se informa del estado real.
             throw transicionNoPermitida(await estadoReal(client, id, fila.estado));
           }
-          return aDetalle((await client.query(SELECT_DETALLE, [usuarioId, id])).rows);
+          const pedido = aDetalle((await client.query(SELECT_DETALLE, [usuarioId, id])).rows);
+          // US-83 CA1: pedido_rechazado → al comprador.
+          await avisar(client, {
+            destinatario: pedido.comprador,
+            autor: pedido.vendedor,
+            plantilla: PLANTILLAS_PEDIDO.pedidoRechazado({
+              pedidoId: pedido.id, vendedor: pedido.vendedor.nombre, titulo: pedido.anuncio.titulo,
+            }),
+          });
+          return pedido;
         });
       } catch (error) {
         if (error instanceof ApiError) throw error;

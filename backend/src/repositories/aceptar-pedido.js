@@ -35,7 +35,9 @@ const ANUNCIO_NO_ACEPTABLE = new Set(['retirado', 'entregado']);
 // `comprobar(pedido)` lanza el 403/409 de la transición; la ruta (T33-2) le
 // pasa `comprobarTransicion(pedido, centroId, 'aceptar')` de
 // services/transiciones-pedido.js (US-32), la misma tabla que calcula `acciones`.
-// Puede leer el resultado de la API dentro de la misma transacción; por defecto
+// `obtenerResultado(client, { rechazados })` lee el resultado de la API dentro de
+// la misma transacción y recibe los pedidos que el sistema ha rechazado (id,
+// comprador y título), para avisar a sus compradores (US-83); por defecto
 // devuelve el id aceptado, el anuncio tras la reserva y los rechazos del sistema.
 export function createAceptarPedido(database) {
   return async function aceptarPedido({ pedidoId, centroId, comprobar, obtenerResultado }) {
@@ -113,11 +115,11 @@ export function createAceptarPedido(database) {
            SET estado = 'rechazado', motivo_codigo = 'anuncio_sin_stock',
                cerrado_por = 'sistema', respondido_en = now(), actualizado_en = now()
            WHERE anuncio_id = $1 AND estado = 'pendiente' AND unidades > $2
-           RETURNING id`,
+           RETURNING id, comprador_centro_id, titulo_anuncio`,
           [anuncioId, reservados[0].unidades_disponibles],
         );
 
-        if (obtenerResultado) return obtenerResultado(client);
+        if (obtenerResultado) return obtenerResultado(client, { rechazados });
         return {
           pedidoId,
           anuncio: reservados[0],

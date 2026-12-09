@@ -191,7 +191,7 @@ test('US-34 CA4: los pendientes que ya no caben se rechazan por el sistema con a
   const rechazar = database.log[5];
   assert.match(
     rechazar.sql,
-    /^UPDATE public\.pedidos SET estado = 'rechazado', motivo_codigo = 'anuncio_sin_stock', cerrado_por = 'sistema', respondido_en = now\(\), actualizado_en = now\(\) WHERE anuncio_id = \$1 AND estado = 'pendiente' AND unidades > \$2 RETURNING id$/,
+    /^UPDATE public\.pedidos SET estado = 'rechazado', motivo_codigo = 'anuncio_sin_stock', cerrado_por = 'sistema', respondido_en = now\(\), actualizado_en = now\(\) WHERE anuncio_id = \$1 AND estado = 'pendiente' AND unidades > \$2 RETURNING id, comprador_centro_id, titulo_anuncio$/,
   );
   // Se compara con las disponibles que quedan tras la resta (1), no con las de antes.
   assert.deepEqual(rechazar.values, [anuncioId, 1]);

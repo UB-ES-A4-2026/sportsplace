@@ -738,6 +738,7 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Detalle de un pedido del que 
 - `pagado_en` (US-80) y `recibido_en` (US-42) son fechas ISO o `null`. Las columnas que aún no existen en `pedidos` (las añade US-39 con su migración) salen `null`: `cancelado_en`.
 - `acciones` se calcula en el servidor con la tabla de `backend/src/services/transiciones-pedido.js`, la misma que valida las transiciones (`comprobarTransicion`, CA13). Ahora: `aceptar` y `rechazar` para el vendedor en `pendiente`; `aceptar` no aparece si `unidades` > `anuncio.unidades_disponibles`; `marcar_pagado` para el vendedor de una venta `aceptado` o `recibido` con `pagado_en` nulo (US-80 CA1); `recibir` para el comprador en `aceptado` sin incidencia abierta (US-42 CA1). `cancelar` (US-39) se añade a la tabla con su endpoint.
 - `404 NO_ENCONTRADO` «Pedido no encontrado.» si el id no es UUID, el pedido no existe o el centro no es parte (CA11, CA14).
+- US-83 CA6 (T83-2): con el `200`, se marcan como leídos (`leido_en = now()`) los avisos no leídos del centro de la sesión con `referencia_id` = ese pedido, también los de US-118. La respuesta no cambia. Con un `404` no se marca nada. Lectura y marcado van en una transacción que primero bloquea la fila del pedido (`FOR SHARE`); como las transiciones la bloquean `FOR UPDATE` y crean su aviso en su transacción, el GET nunca marca leído el aviso de un cambio que su respuesta no muestra: o lo ve, o el aviso queda sin leer.
 - `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, `503 BASE_DATOS_NO_DISPONIBLE`.
 - `/api/pedidos/:id` admite `GET`; con otro método, `405` con `Allow: GET`.
 
@@ -776,7 +777,7 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Sin cuerpo. El comprador conf
 
 - `200 { "pedido": pedido }` con `estado: 'recibido'` y `recibido_en` (CA4, CA11). No cambia `anuncio.unidades_disponibles` (CA7) y en `recibido` no hay ninguna acción para volver a `aceptado` (CA6).
 - Errores, en este orden: `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, `404 NO_ENCONTRADO`, `403 SIN_PERMISO` (lo llama el vendedor), `409 TRANSICION_NO_PERMITIDA` con `details.estado_actual` (cualquier estado distinto de `aceptado`, incluido ya `recibido`), `409 INCIDENCIA_ABIERTA` «Cierra la incidencia antes de confirmar la recepción.» (CA12), `503 BASE_DATOS_NO_DISPONIBLE`.
-- `INCIDENCIA_ABIERTA` se aplica cuando exista `pedidos.incidencia_abierta` (US-43); hasta entonces ningún pedido tiene incidencia. La anulación de la cita pendiente (CA5) y el aviso `pedido_recibido` (CA8) llegan con US-41 y US-83.
+- `INCIDENCIA_ABIERTA` se aplica cuando exista `pedidos.incidencia_abierta` (US-43); hasta entonces ningún pedido tiene incidencia. La anulación de la cita pendiente (CA5) llega con US-41; el aviso `pedido_recibido` (CA8) lo crea US-83 (ver «Avisos de pedido»).
 - Otro método: `405` con `Allow: POST`.
 
 Las dos transiciones bloquean el pedido (`SELECT … FOR UPDATE OF p`), comprueban papel, estado y bloqueo con la tabla de `transiciones-pedido.js` y hacen `UPDATE … WHERE id = $1 AND estado …`. De dos confirmaciones simultáneas, la primera da `200` y la segunda `409 TRANSICION_NO_PERMITIDA` sin cambiar `recibido_en` (CA14); con dos marcas de cobro, la segunda da `409 YA_PAGADO`.
@@ -842,6 +843,71 @@ Cuerpo: `{ "texto": "..." }`. Lo usan el comprador (US-28) y el vendedor (US-77)
 - `201 { "mensaje": mensaje }`. Se puede escribir con el anuncio en cualquier estado, también `pausado`, `entregado` o `retirado`.
 - `400 DATOS_INVALIDOS` (`details.texto`), `404 NO_ENCONTRADO` (como en el `GET`), `429 DEMASIADOS_INTENTOS`.
 - `409 CENTRO_ELIMINADO` si el otro centro está eliminado [Depende de US-11].
+
+## Avisos (US-116, T116-1)
+
+Avisos de la campana del centro de la sesión (`docs/especificacion/E07-E09-entrega-y-avisos.md`, US-116). Todas las rutas usan `requireAuth` (`401 NO_AUTENTICADO`). Leer los avisos no exige el email confirmado; marcarlos sí (`403 EMAIL_NO_CONFIRMADO`, CA17). Fallos de PostgreSQL: `503 BASE_DATOS_NO_DISPONIBLE`. Con otro método, `405 METODO_NO_PERMITIDO` con `Allow`.
+
+Objeto `aviso` (CA10):
+
+```json
+{
+  "id": "uuid",
+  "tipo": "pedido_nuevo",
+  "texto": "Club Bàsquet Gràcia te ha pedido 4 unidades de «Balones de baloncesto talla 7».",
+  "enlace": "/pedidos/uuid",
+  "leido": false,
+  "creado_en": "2026-10-21T08:00:00.000Z"
+}
+```
+
+- `tipo`, lista cerrada del Sprint 3: `mensaje_nuevo` (US-47) y `pedido_nuevo`, `pedido_aceptado`, `pedido_rechazado`, `pedido_rechazado_sin_unidades`, `pedido_cancelado`, `pedido_recibido` (US-83). Los de US-118 se añadirán con su historia.
+- `texto` llega ya redactado (1-300 caracteres) y no se recalcula; `enlace` es una ruta interna que empieza por `/`. `leido` es `true` cuando el aviso tiene `leido_en`.
+
+### `GET /api/avisos/contador` (CA13)
+
+`200 { "no_leidos": n }`: avisos sin leer del centro (la insignia de la campana).
+
+### `GET /api/avisos?pagina=1&limite=20&solo_no_leidos=false` (CA14)
+
+`200 { "avisos": [aviso], "pagina": 1, "total": 45, "no_leidos": 30 }`, de más nuevo a más antiguo (el `id` desempata los del mismo instante).
+
+- `pagina` entero ≥ 1 (por defecto 1); `limite` de 1 a 50 (por defecto 20; la campana pide `limite=10`, CA4); `solo_no_leidos` `true` o `false` (por defecto `false`, pestaña «Todos»).
+- `total` cuenta los avisos de la pestaña pedida; `no_leidos`, siempre todos los sin leer. Una página después de la última → `200` con `avisos: []`.
+- Un valor fuera de rango o no válido (p. ej. `limite=51`) → `400 DATOS_INVALIDOS` con `details.pagina` «Debe ser un número entero mayor que 0.», `details.limite` «Debe ser un número entre 1 y 50.» o `details.solo_no_leidos` «Debe ser true o false.».
+
+### `POST /api/avisos/:id/leer` (CA15)
+
+`200 { "aviso": aviso }` con `leido: true`. Es idempotente: si ya estaba leído, responde `200` y conserva su `leido_en`. Un aviso de otro centro, inexistente o un `:id` que no es un UUID → `404 NO_ENCONTRADO` «Aviso no encontrado.».
+
+### `POST /api/avisos/leer-todos` (CA16, CA9)
+
+`200 { "marcados": n }`: marca como leídos los avisos sin leer del centro creados hasta el momento de la petición (`creado_en ≤ now()`).
+
+### Servicio interno `crearAviso` (CA19)
+
+No es una ruta: lo usan las historias que generan avisos (US-47, US-83) desde `backend/src/services/avisos.js`, con el cliente de la transacción de la acción que lo provoca (`crearAviso(cliente, { centro_id, tipo, texto, enlace, referencia_id, autor_centro_id })`). Si la acción falla, el aviso no existe. Si `autor_centro_id` es el propio `centro_id`, no crea nada y devuelve `null` (CA11). Un aviso mal construido (tipo fuera de la lista, texto vacío o de más de 300 caracteres, enlace externo) lanza un error antes de tocar la base de datos.
+
+Tabla `avisos` (migración `20261207090000_crear_avisos.sql`, CA18): `id`, `centro_id` (FK a `centros`), `tipo`, `texto`, `enlace`, `referencia_id` (sin FK: conversación, pedido…), `leido_en`, `creado_en`; índice `(centro_id, leido_en, creado_en DESC)`; RLS activado y sin permisos para `anon` ni `authenticated`. La limpieza de los avisos de más de 90 días (CA12) no entra en el Sprint 3.
+
+### Avisos de pedido (US-83, T83-1)
+
+No hay rutas nuevas: las transiciones de pedido crean el aviso con `crearAviso` en su misma transacción (CA5). Si la transición responde un error (`409`, `403`, `404`…), no hay aviso; si el aviso no se puede guardar, la transición tampoco se aplica (`503`). Los textos están en `backend/src/avisos/plantillas.js` (CA1); `{título}` es el título copiado en el pedido, cortado a 57 caracteres + «…» si pasa de 60.
+
+| Ruta | `tipo` | Destinatario | Texto |
+|---|---|---|---|
+| `POST /api/pedidos` | `pedido_nuevo` | vendedor | «{comprador} te ha pedido {n} unidades de «{título}».» («1 unidad» con n = 1) |
+| `POST /api/pedidos/:id/aceptar` | `pedido_aceptado` | comprador | «{vendedor} ha aceptado tu pedido de «{título}».» |
+| `POST /api/pedidos/:id/aceptar` (rechazo automático, US-34) | `pedido_rechazado_sin_unidades` | comprador de cada pedido rechazado | «Tu pedido de «{título}» se ha rechazado porque ya no quedan unidades suficientes.» |
+| `POST /api/pedidos/:id/rechazar` | `pedido_rechazado` | comprador | «{vendedor} ha rechazado tu pedido de «{título}».» |
+| `POST /api/pedidos/:id/recibir` | `pedido_recibido` | vendedor | «{comprador} ha confirmado que ha recibido «{título}».» |
+
+- CA2: `enlace` = `/pedidos/{pedido_id}` y `referencia_id` = `pedido_id` (en el rechazo automático, el del pedido rechazado).
+- CA3 y CA4: un aviso por evento, sin agrupar, y nunca al centro que actúa (`autor_centro_id`). El vendedor que acepta no recibe avisos de los rechazos automáticos.
+- CA7: los nombres de los centros y el título se copian en `texto` al crearlo; si cambian después, el aviso no cambia.
+- `pedido_cancelado` (US-39) · al otro centro · «{centro que cancela} ha cancelado el pedido de «{título}».»: la plantilla ya está; se crea en `POST /api/pedidos/:id/cancelar` cuando esa ruta (US-39, ya en `dev`) llegue a `story/US-83-aviso-pedido`.
+- `POST /api/pedidos/:id/marcar-pagado` no crea aviso: `pedido_cobrado` es una decisión pendiente de US-83.
+- Leídos al abrir el pedido (CA6): ver `GET /api/pedidos/:id`.
 
 ## Detalle del catálogo (US-24 / T24-1)
 

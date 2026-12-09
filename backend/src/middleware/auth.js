@@ -39,6 +39,12 @@ export function getConversaciones(request) {
   return conversaciones;
 }
 
+export function getAvisos(request) {
+  const avisos = request.app.get('avisos');
+  if (!avisos) throw databaseUnavailable();
+  return avisos;
+}
+
 export function getFotosStorage(request) {
   const fotos = request.app.get('fotos');
   if (!fotos) throw storageUnavailable();

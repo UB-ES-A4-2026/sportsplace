@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ApiError } from '../src/errors.js';
 import { createPedidosRepository } from '../src/repositories/pedidos.js';
+import { filaAviso } from './helpers.js';
 
 // T33-6 (QA de US-33, US-79 y US-34): aceptar y rechazar en el repositorio, con
 // un doble de la base de datos y la tabla de transiciones real.
@@ -79,6 +80,7 @@ test('US-79 CA6 y CA7 y US-34 CA6: rechazar cambia solo el pedido, con UPDATE co
     [filaBloqueada()],
     { rows: [], rowCount: 1 },
     detalle({ estado: 'rechazado', ...motivo, cerrado_por: 'vendedor', respondido_en: '2026-11-17T10:00:00Z' }),
+    [filaAviso],
   ]);
   const pedido = await createPedidosRepository(database).rechazar(VENDEDOR, PEDIDO, motivo);
 
@@ -94,8 +96,11 @@ test('US-79 CA6 y CA7 y US-34 CA6: rechazar cambia solo el pedido, con UPDATE co
   assert.match(actualizar.sql, /WHERE id = \$1 AND estado = 'pendiente'$/);
   assert.deepEqual(actualizar.values, [PEDIDO, motivo.motivo_codigo, motivo.motivo_texto]);
 
-  // Las unidades y el estado del anuncio no cambian: la única escritura es la del pedido.
-  assert.deepEqual(escrituras(database.log), [actualizar]);
+  // Las unidades y el estado del anuncio no cambian: se escriben el pedido y,
+  // en la misma transacción, el aviso al comprador (US-83 CA5).
+  const [, aviso] = escrituras(database.log);
+  assert.deepEqual(escrituras(database.log), [actualizar, aviso]);
+  assert.match(aviso.sql, /^INSERT INTO public\.avisos/);
   assert.equal(database.log.some(({ sql }) => /^(UPDATE|INSERT|DELETE)[^;]*public\.anuncios/.test(sql)), false);
 });
 
