@@ -31,3 +31,9 @@ export async function obtenerCentro(id, { signal } = {}, llamarApi = api) {
 export async function listarAnunciosDelCentro(id, { pagina = 1, signal } = {}, llamarApi = api) {
   return llamarApi(`/centros/${encodeURIComponent(id)}/anuncios?pagina=${encodeURIComponent(pagina)}`, { signal });
 }
+
+// US-45 CA11: GET /api/centros/:id/valoraciones?pagina=n, las valoraciones que ha recibido un centro, 10 por página.
+// Responde 200 { resumen: { media, total, reparto }, valoraciones, pagina, por_pagina, total }.
+export async function listarValoracionesDelCentro(id, { pagina = 1, signal } = {}, llamarApi = api) {
+  return llamarApi(`/centros/${encodeURIComponent(id)}/valoraciones?pagina=${encodeURIComponent(pagina)}`, { signal });
+}
