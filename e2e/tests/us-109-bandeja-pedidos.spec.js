@@ -7,11 +7,11 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, boton, datosCentro, hayTablaPedidos, insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe,
+  A1, A2, boton, datosCentro, insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 import {
-  anuncioConPedido, cambiarEstado, contadorPedidos, enlacePedidosCabecera, errorDe, hayBandeja, hayContador,
-  hayLista, listaPedidos, pedidosComo, pendientesRecibidos, pestana, tokenSinConfirmar,
+  abrirBandeja, anuncioConPedido, cambiarEstado, contadorPedidos, enlacePedidosCabecera, errorDe, listaPedidos,
+  pedidosComo, pendientesRecibidos, pestana,
 } from '../pedidos-respuesta.js';
 
 const VACIO_RECIBIDOS = 'Todavía no has recibido pedidos. Cuando otro centro pida tu material, aparecerá aquí.';
@@ -44,7 +44,6 @@ function hace(minutos) {
 }
 
 async function nuevoPedido(cambios = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   return anuncioConPedido(db, creados, { vendedor: centros.a, comprador: centros.b, anuncio: A1, ...cambios });
 }
 
@@ -53,13 +52,12 @@ async function conApi(request, cuentas) {
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
   };
-  test.skip(!(await hayLista(request, tokens.a)), 'GET /api/pedidos (T33-1) aún no está en esta rama.');
   return tokens;
 }
 
 async function aLaBandeja(page, cuentas, email = cuentas.centroA) {
   await entrar(page, email, cuentas.password);
-  test.skip(!(await hayBandeja(page)), 'La pantalla /pedidos (T33-4) aún no está en esta rama.');
+  await abrirBandeja(page);
 }
 
 function fila(page, texto) {
@@ -133,7 +131,6 @@ test('US-109 · E2E-3 · sin pedidos, los textos vacíos', async ({ page, reques
 });
 
 test('US-109 · E2E-4 · con 21 pedidos recibidos, dos páginas', async ({ page, request, cuentas }) => {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   const tokens = await conApi(request, cuentas);
   for (let i = 0; i < 21; i += 1) {
     const anuncioId = await insertarAnuncio(db, { centro_id: centros.a.id, ...A1 });
@@ -266,7 +263,6 @@ test('US-109 · CA11 · parámetros inválidos', async ({ request, cuentas }) =>
 
 test('US-109 · CA12 · contador de pendientes recibidos', async ({ request, cuentas }) => {
   const tokens = await conApi(request, cuentas);
-  test.skip(!(await hayContador(request, tokens.a)), 'GET /api/pedidos/contador (T33-1) aún no está en esta rama.');
   await nuevoPedido();
   const aceptado = await nuevoPedido();
   await cambiarEstado(db, aceptado.id, 'aceptado');
@@ -298,12 +294,10 @@ test('US-109 · CA13 · nunca aparecen pedidos de terceros', async ({ request, c
   expect(rows[0].n).toBe(0);
 });
 
-test('US-109 · CA14 · sesión y email confirmado', async ({ request, cuentas }) => {
+test('US-109 · CA14 · sin sesión, 401', async ({ request, cuentas }) => {
   await conApi(request, cuentas);
   await errorDe(await listaPedidos(request, null, { rol: 'recibidos' }), 401, 'NO_AUTENTICADO');
   await errorDe(await contadorPedidos(request, null), 401, 'NO_AUTENTICADO');
-  const token = await tokenSinConfirmar(request, cuentas);
-  test.skip(!token, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await listaPedidos(request, token, { rol: 'recibidos' }), 403, 'EMAIL_NO_CONFIRMADO');
-  await errorDe(await contadorPedidos(request, token), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-lista.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });

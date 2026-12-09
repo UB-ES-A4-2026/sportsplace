@@ -19,6 +19,10 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     locale: 'es-ES',
     timezoneId: 'Europe/Madrid',
+    // #412: el diseño de #372 anima la entrada de cada pantalla (p. ej. /entrar, 520 ms) y Playwright espera a que
+    // el elemento esté quieto antes de cada clic. tokens.css ya reduce todas las animaciones y transiciones a
+    // 0,01 ms con prefers-reduced-motion: así el E2E prueba la misma interfaz sin esperar a las animaciones.
+    reducedMotion: 'reduce',
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
   },
