@@ -12,7 +12,6 @@ import {
 } from '../pedidos.js';
 import {
   EXPLICA, TRANSICION, aceptar, anuncioConPedido, cambiarEstado, contarAcciones, errorDe, pedido,
-  tokenSinConfirmar,
 } from '../pedidos-respuesta.js';
 
 const DIALOGO = 'Cancelar el pedido';
@@ -294,8 +293,8 @@ test('US-39 · CA7 y CA8 · resto de errores', async ({ request, cuentas }) => {
   const tokens = await conApi(request, cuentas);
   const datos = { motivo_codigo: 'sin_respuesta' };
   await errorDe(await cancelar(request, null, id, datos), 401, 'NO_AUTENTICADO');
-  const token = await tokenSinConfirmar(request, cuentas);
-  if (token) await errorDe(await cancelar(request, token, id, datos), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-cancelar.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 
   // CA8: cancelado y recibido tampoco admiten la transición.
   for (const estado of ['cancelado', 'recibido']) {
