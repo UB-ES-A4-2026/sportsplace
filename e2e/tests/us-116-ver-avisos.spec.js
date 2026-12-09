@@ -118,10 +118,11 @@ function aviso(zona, texto) {
   return zona.getByText(texto, { exact: true });
 }
 
+// Con reducedMotion el cambio de peso es una transición corta: se espera con reintento (como #465).
 async function esperarNegrita(zona, texto, negrita) {
-  const peso = await aviso(zona, texto).evaluate((el) => Number.parseInt(globalThis.getComputedStyle(el).fontWeight, 10));
-  if (negrita) expect(peso).toBeGreaterThanOrEqual(600);
-  else expect(peso).toBeLessThan(600);
+  const peso = () => aviso(zona, texto).evaluate((el) => Number.parseInt(globalThis.getComputedStyle(el).fontWeight, 10));
+  if (negrita) await expect.poll(peso).toBeGreaterThanOrEqual(600);
+  else await expect.poll(peso).toBeLessThan(600);
 }
 
 function pestanaExacta(page, nombre) {
