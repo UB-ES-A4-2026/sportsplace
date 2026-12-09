@@ -84,14 +84,15 @@ async function valoracionesParaA(lista) {
 async function valoracionesEnBloque(puntuaciones, creadaEn = 'now()') {
   const anuncioId = await anuncioDe(centros.a);
   const pedidos = [];
+  // Se insertan ya recibidos: solo puede haber un pedido pendiente por anuncio y comprador.
+  const ahora = new Date().toISOString();
   for (const puntuacion of puntuaciones) {
-    const id = await insertarPedido(db, { anuncioId, compradorId: centros.b.id, vendedorId: centros.a.id, unidades: 1 });
+    const id = await insertarPedido(db, {
+      anuncioId, compradorId: centros.b.id, vendedorId: centros.a.id, unidades: 1,
+      estado: 'recibido', respondido_en: ahora, recibido_en: ahora, actualizado_en: ahora,
+    });
     pedidos.push({ id, puntuacion });
   }
-  await db.query(
-    "UPDATE public.pedidos SET estado = 'recibido', respondido_en = now(), recibido_en = now(), actualizado_en = now() WHERE id = ANY($1::uuid[])",
-    [pedidos.map((p) => p.id)],
-  );
   await db.query(
     `INSERT INTO public.valoraciones
        (pedido_id, centro_autor_id, centro_valorado_id, autor_usuario_id, rol_autor, puntuacion, creada_en)
