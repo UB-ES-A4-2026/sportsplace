@@ -5,6 +5,7 @@ import RutaPrivada from './components/RutaPrivada.jsx';
 import CentroPage from './pages/CentroPage.jsx';
 import ConfirmarEmailPage from './pages/ConfirmarEmailPage.jsx';
 import ConversacionPage from './pages/ConversacionPage.jsx';
+import ConversacionesAnuncioPage from './pages/ConversacionesAnuncioPage.jsx';
 import DetalleAnuncioPage from './pages/DetalleAnuncioPage.jsx';
 import EditarAnuncioPage from './pages/EditarAnuncioPage.jsx';
 import EditarPerfilPage from './pages/EditarPerfilPage.jsx';
@@ -13,6 +14,7 @@ import FavoritosPage from './pages/FavoritosPage.jsx';
 import MisAnunciosPage from './pages/MisAnunciosPage.jsx';
 import InicioPage from './pages/InicioPage.jsx';
 import MensajeNuevoPage from './pages/MensajeNuevoPage.jsx';
+import MensajesPage from './pages/MensajesPage.jsx';
 import NoEncontradaPage from './pages/NoEncontradaPage.jsx';
 import PedidoPage from './pages/PedidoPage.jsx';
 import PedirPage from './pages/PedirPage.jsx';
@@ -41,6 +43,7 @@ export default function App() {
           <Route path="catalogo" element={<CatalogoPage />} />
           <Route path="favoritos" element={<FavoritosPage />} />
           <Route path="mis-anuncios" element={<MisAnunciosPage />} />
+          <Route path="mis-anuncios/:id/conversaciones" element={<ConversacionesAnuncioPage />} />
           <Route path="perfil" element={<PerfilPage />} />
           <Route path="perfil/editar" element={<EditarPerfilPage />} />
           <Route path="perfil/ubicacion" element={<UbicacionPage />} />
@@ -51,6 +54,7 @@ export default function App() {
           {/* US-32 CA4: privada; sin sesión lleva a /entrar y, al entrar, vuelve aquí. */}
           <Route path="anuncios/:id/pedir" element={<PedirPage />} />
           <Route path="pedidos/:id" element={<PedidoPage />} />
+          <Route path="mensajes" element={<MensajesPage />} />
           <Route path="mensajes/nueva" element={<MensajeNuevoPage />} />
           <Route path="mensajes/:id" element={<ConversacionPage />} />
           <Route path="centros/:id" element={<CentroPage />} />

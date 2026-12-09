@@ -10,9 +10,9 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, DIRECCION, boton, cambiarDeCuenta, campoUnidades, columnasDe, contarEnvios, cuerpoPedido, datosCentro, getPedido,
-  hayFormularioPedir, hayGetPedido, hayPantallaPedido, hayPostPedidos, hayTablaPedidos, idDeUrl, insertarAnuncio,
-  insertarPedido, pedidosDe, postPedido, retirarAnuncios, tokenDe,
+  A1, DIRECCION, abrirFormularioPedir, abrirPedido, boton, cambiarDeCuenta, campoUnidades, columnasDe, contarEnvios,
+  cuerpoPedido, datosCentro, getPedido, idDeUrl, insertarAnuncio, insertarPedido, pedidosDe, postPedido,
+  retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 
 const UBICACION = ['direccion', 'codigo_postal', 'localidad', 'provincia', 'telefono'];
@@ -43,7 +43,7 @@ test.beforeAll(async ({ cuentas }) => {
     const { rows } = await db.query(`SELECT ${UBICACION.join(', ')} FROM public.centros WHERE id = $1`, [centros[clave].id]);
     originales[clave] = rows[0];
   }
-  if (await hayTablaPedidos(db)) columnas = await columnasDe(db, 'pedidos');
+  columnas = await columnasDe(db, 'pedidos');
 });
 
 test.beforeEach(async () => {
@@ -85,24 +85,20 @@ function envio(cambios = {}) {
 }
 
 async function conApi(request, cuentas) {
-  test.skip(!columnas.has('metodo_entrega'), 'Las columnas de entrega de pedidos (T32-1) aún no están en esta rama.');
   const token = await tokenDe(request, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayPostPedidos(request, token)), 'POST /api/pedidos (T32-2) aún no está en esta rama.');
   return token;
 }
 
-// Con T32-2 el detalle trae `entrega`; antes solo hay `metodo_entrega` suelto (T32-3).
+// El detalle trae el objeto `entrega` (T32-2).
 async function entregaDe(request, token, id) {
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
   const res = await getPedido(request, token, id);
   expect(res.status()).toBe(200);
   const { pedido } = await res.json();
-  test.skip(!('entrega' in pedido), 'El objeto entrega de GET /api/pedidos/:id (T32-2) aún no está en esta rama.');
+  expect(pedido).toHaveProperty('entrega');
   return pedido.entrega;
 }
 
 async function nuevoPedido(cambios = {}) {
-  test.skip(!columnas.has('metodo_entrega'), 'Las columnas de entrega de pedidos (T32-1) aún no están en esta rama.');
   const anuncioId = await nuevoAnuncio();
   const id = await insertarPedido(db, { anuncioId, compradorId: centros.b.id, vendedorId: centros.a.id, ...cambios });
   return { id, anuncioId };
@@ -110,13 +106,13 @@ async function nuevoPedido(cambios = {}) {
 
 async function alFormulario(page, cuentas, anuncioId) {
   await entrar(page, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayFormularioPedir(page, anuncioId)), 'El formulario /anuncios/:id/pedir (T32-4) aún no está en esta rama.');
-  test.skip(!(await opcionEnvio(page).count()), 'El bloque «Entrega» del formulario (T32-4) aún no está en esta rama.');
+  await abrirFormularioPedir(page, anuncioId);
+  await expect(opcionEnvio(page)).toBeVisible();
 }
 
 async function alPedido(page, cuentas, id, email = cuentas.centroB) {
   await entrar(page, email, cuentas.password);
-  expect(await hayPantallaPedido(page, id), 'pantalla /pedidos/:id (T32-5)').toBe(true);
+  await abrirPedido(page, id);
   await expect(page.getByText(/^Método:/)).toHaveCount(1);
 }
 
@@ -182,7 +178,7 @@ test('US-40 · E2E-1 · envío con la dirección del centro prerrellenada', asyn
   expect(perfil).toEqual({ direccion: DATOS_B.direccion, telefono: DATOS_B.telefono });
 
   // Detalle para el comprador y para el vendedor.
-  expect(await hayPantallaPedido(page, pedidoId), 'pantalla /pedidos/:id (T32-5)').toBe(true);
+  await abrirPedido(page, pedidoId);
   const lineas = ['Marta Puig', 'Carrer de Verdi 12', /08012 Barcelona \(Barcelona\)/, '612345678', /Indicaciones:\s*Entrada por el pabellón/];
   await expect(main.getByText('Método: Envío a tu dirección')).toBeVisible();
   for (const linea of lineas) await expect(main.getByText(linea).first()).toBeVisible();
@@ -228,7 +224,7 @@ test('US-40 · E2E-2 · recogida: la dirección del vendedor sale al aceptar', a
   const [pedido] = await pedidosDe(db, a1);
   expect(pedido).toMatchObject({ metodo_entrega: 'recogida', direccion_envio: null });
 
-  expect(await hayPantallaPedido(page, pedidoId), 'pantalla /pedidos/:id (T32-5)').toBe(true);
+  await abrirPedido(page, pedidoId);
   const main = page.getByRole('main');
   await expect(main.getByText('Método: Recogida en el centro vendedor')).toBeVisible();
   await expect(main.getByText(ESPERA_RECOGIDA)).toBeVisible();
@@ -296,11 +292,11 @@ test('US-40 · E2E-5 · vendedor sin dirección', async ({ page, request, cuenta
 
   // CA14 en la API: con el pedido aceptado no hay dirección que dar.
   const token = await tokenDe(request, cuentas.centroB, cuentas.password);
-  if (await hayGetPedido(request)) {
-    const res = await getPedido(request, token, id);
-    const { pedido } = await res.json();
-    if ('entrega' in pedido) expect(pedido.entrega.direccion_recogida ?? null).toBeNull();
-  }
+  const res = await getPedido(request, token, id);
+  expect(res.status()).toBe(200);
+  const { pedido } = await res.json();
+  expect(pedido).toHaveProperty('entrega');
+  expect(pedido.entrega.direccion_recogida ?? null).toBeNull();
 
   await alPedido(page, cuentas, id);
   await expect(page.getByRole('main').getByText(SIN_DIRECCION)).toBeVisible();
@@ -391,7 +387,6 @@ test('US-40 · CA13 · la dirección se copia en el pedido', async ({ request, c
 });
 
 test('US-40 · CA14, CA15, CA16 y CA20 · quién ve cada dirección según el estado', async ({ request, cuentas }) => {
-  test.skip(!columnas.has('metodo_entrega'), 'Las columnas de entrega de pedidos (T32-1) aún no están en esta rama.');
   const tokens = {
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
@@ -471,9 +466,7 @@ test('US-40 · CA18 · la lista de pedidos marca «Recogida» o «Envío»', asy
   await entrar(page, cuentas.centroB, cuentas.password);
   // B es el comprador: sus pedidos están en «Realizados» (/pedidos abre «Recibidos», US-109 CA1).
   await page.goto('/pedidos?pestana=realizados');
-  const lista = page.getByRole('heading', { level: 1, name: 'Pedidos' });
-  test.skip(!(await lista.waitFor({ timeout: 5_000 }).then(() => true, () => false)),
-    'La lista /pedidos (US-109, en la story de US-33) aún no está en esta rama.');
+  await expect(page.getByRole('heading', { level: 1, name: 'Pedidos' })).toBeVisible();
   // La bandeja de US-109 es una tabla: cada pedido es una fila (role row).
   const filas = page.getByRole('main').getByRole('row').filter({ hasText: A1.titulo });
   await expect(filas.filter({ hasText: 'Recogida' }).first()).toBeVisible();
@@ -481,7 +474,6 @@ test('US-40 · CA18 · la lista de pedidos marca «Recogida» o «Envío»', asy
 });
 
 test('US-40 · CA21 · checks de metodo_entrega y direccion_envio', async () => {
-  test.skip(!columnas.has('metodo_entrega'), 'Las columnas de entrega de pedidos (T32-1) aún no están en esta rama.');
   const anuncioId = await nuevoAnuncio();
   const base = { anuncioId, compradorId: centros.b.id, vendedorId: centros.a.id };
   const falla = (cambios) => expect(insertarPedido(db, { ...base, ...cambios })).rejects.toThrow();
@@ -494,8 +486,6 @@ test('US-40 · CA21 · checks de metodo_entrega y direccion_envio', async () => 
 });
 
 test('US-40 · CA22 · un centro ajeno no ve ninguna dirección', async ({ request, cuentas }) => {
-  test.skip(!columnas.has('metodo_entrega'), 'Las columnas de entrega de pedidos (T32-1) aún no están en esta rama.');
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
   // Pedido entre A y el tercero, con envío: B no es parte.
   const anuncioId = await nuevoAnuncio();
   const id = await insertarPedido(db, {
