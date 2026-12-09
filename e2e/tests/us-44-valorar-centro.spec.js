@@ -11,7 +11,7 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import { A1, INEXISTENTE, autorizacion, boton, datosCentro, getPedido, retirarAnuncios, tokenDe } from '../pedidos.js';
-import { anuncioConPedido, cambiarEstado, errorDe, listaPedidos, tokenSinConfirmar } from '../pedidos-respuesta.js';
+import { anuncioConPedido, cambiarEstado, errorDe, listaPedidos } from '../pedidos-respuesta.js';
 
 const COMENTARIO = 'Material en buen estado y muy puntuales en la recogida.';
 const YA_VALORADO = 'Ya has valorado este pedido.';
@@ -462,9 +462,8 @@ test('US-44 · CA13 · errores y su orden: 401, 404 antes que 400 y 400 antes qu
   }
   expect(await valoracionesDe(id)).toHaveLength(0);
 
-  const sinConfirmar = await tokenSinConfirmar(request, cuentas);
-  test.skip(!sinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await valorar(request, sinConfirmar, ajeno.id, { puntuacion: 4 }), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (valoraciones-api.test.js): con `enable_confirmations`,
+  // el centro sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });
 
 test('US-44 · CA14 y CA15 · restricciones, índice y RLS de la tabla «valoraciones»', async () => {
