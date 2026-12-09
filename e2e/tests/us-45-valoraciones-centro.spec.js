@@ -3,14 +3,15 @@
 // las valoraciones. Las valoraciones se insertan en la BD (la pantalla de valorar es de US-44, T44-3), cada una en su
 // pedido recibido entre A y B: «como comprador» si B compró a A y «como vendedor» si B le vendió.
 // Cada caso empieza sin valoraciones de A ni de B, para que la media y los recuentos no dependan de otros specs.
-// No se repite lo que ya cubre T45-1 (#468): el redondeo de CA2 contra PostgreSQL (4,25 → 4,3; 4,24 → 4,2; 13/3; 5),
-// el orden con empate por id, la página sin resultados y el 404 de un centro inexistente o de un id que no es UUID.
+// No se repite lo que ya cubre T45-1 (#468) con dobles: la página sin resultados y el 404 de un centro inexistente o de
+// un id que no es UUID. El redondeo de CA2 y el empate por id de CA7 dependen de PostgreSQL (los tests de T45-1 usan
+// una BD simulada), así que van aquí contra la base real.
 // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend: con `enable_confirmations`, el centro sin confirmar no
 // obtiene token (#370). CA5 (centro eliminado) depende de US-11 y no entra en el Sprint 3.
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
-import { A1, autorizacion, datosCentro, insertarAnuncio, retirarAnuncios, tokenDe } from '../pedidos.js';
+import { A1, autorizacion, datosCentro, insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe } from '../pedidos.js';
 import { anuncioConPedido, cambiarEstado, errorDe } from '../pedidos-respuesta.js';
 
 const SIN_VALORACIONES = 'Sin valoraciones';
@@ -76,6 +77,28 @@ async function valoracionesParaA(lista) {
       [id, centros.b.id, centros.a.id, centros.b.usuarioId, rol, puntuacion, comentario, lista.length - i],
     );
   }
+}
+
+// Muchas valoraciones de B a A de una vez (solo API): un anuncio de A con un pedido recibido por valoración.
+// `creadaEn`: expresión SQL común a todas (para el empate de CA7).
+async function valoracionesEnBloque(puntuaciones, creadaEn = 'now()') {
+  const anuncioId = await anuncioDe(centros.a);
+  const pedidos = [];
+  for (const puntuacion of puntuaciones) {
+    const id = await insertarPedido(db, { anuncioId, compradorId: centros.b.id, vendedorId: centros.a.id, unidades: 1 });
+    pedidos.push({ id, puntuacion });
+  }
+  await db.query(
+    "UPDATE public.pedidos SET estado = 'recibido', respondido_en = now(), recibido_en = now(), actualizado_en = now() WHERE id = ANY($1::uuid[])",
+    [pedidos.map((p) => p.id)],
+  );
+  await db.query(
+    `INSERT INTO public.valoraciones
+       (pedido_id, centro_autor_id, centro_valorado_id, autor_usuario_id, rol_autor, puntuacion, creada_en)
+     SELECT p.id, $2, $3, $4, 'comprador', p.puntuacion, ${creadaEn}
+       FROM jsonb_to_recordset($1::jsonb) AS p(id uuid, puntuacion int)`,
+    [JSON.stringify(pedidos), centros.b.id, centros.a.id, centros.b.usuarioId],
+  );
 }
 
 // Un anuncio activo de `centro`, para ver «Ofrecido por» en su detalle.
@@ -210,4 +233,29 @@ test('US-45 · E2E-5 · si fallan: «No se ha podido cargar.» y «Reintentar»;
   expect(valoracion).toMatchObject({ rol_autor: 'comprador', centro_autor: { id: centros.b.id, nombre: centros.b.nombre }, respuesta: null });
 
   await errorDe(await valoracionesApi(request, null, centros.a.id), 401, 'NO_AUTENTICADO');
+});
+
+// ---------------------------------------------------------------- criterios que dependen de PostgreSQL
+
+test('US-45 · CA2 y CA7 · redondeo de PostgreSQL (4,25 → 4,3; 4,24 → 4,2; 13/3 → 4,3) y empate por id', async ({ request, cuentas }) => {
+  const token = await tokenDe(request, cuentas.centroB, cuentas.password);
+  const resumen = async () => (await (await valoracionesApi(request, token, centros.a.id)).json()).resumen;
+
+  // CA2: mitad hacia arriba con ROUND(numeric), no con la media en coma flotante.
+  for (const [puntuaciones, media] of [
+    [[5, 5, 4, 3], 4.3], // 17/4 = 4,25
+    [[...Array(6).fill(5), ...Array(19).fill(4)], 4.2], // 106/25 = 4,24
+    [[5, 4, 4], 4.3], // 13/3 = 4,333…
+  ]) {
+    await borrarValoraciones();
+    await valoracionesEnBloque(puntuaciones);
+    expect(await resumen(), puntuaciones.join(',')).toMatchObject({ media, total: puntuaciones.length });
+  }
+
+  // CA7: con la misma fecha, de menor a mayor id.
+  await borrarValoraciones();
+  await valoracionesEnBloque([3, 4, 5], "timestamptz '2026-12-01 10:00:00+00'");
+  const { valoraciones } = await (await valoracionesApi(request, token, centros.a.id)).json();
+  expect(valoraciones.map((v) => v.id)).toEqual(valoraciones.map((v) => v.id).sort());
+  expect(valoraciones).toHaveLength(3);
 });
