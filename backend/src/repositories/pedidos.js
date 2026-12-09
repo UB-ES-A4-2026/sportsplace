@@ -242,16 +242,39 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
     // US-83 CA6 (T83-2): solo si el pedido se puede ver, se marcan leídos los
     // avisos no leídos de ese centro que apuntan a él (también los de US-118).
     // Un 404 no marca nada, ni siquiera avisos de otro centro con ese id.
+    // Lectura y marcado van en una transacción que bloquea antes la fila del
+    // pedido (FOR SHARE). Las transiciones la bloquean FOR UPDATE y crean su
+    // aviso en esa misma transacción, así que una espera a la otra: o el GET
+    // termina antes y el aviso de la transición se crea después, sin leer, o la
+    // transición termina antes y el GET ya ve el estado nuevo al marcar su aviso.
+    // Nunca se marca leído un aviso de un cambio que la respuesta no muestra.
     async obtener(usuarioId, id) {
       if (!esIdDePedido(id)) throw pedidoNoEncontrado();
-      const { rows } = await consultar(SELECT_DETALLE, [usuarioId, id]);
-      const pedido = aDetalle(rows);
-      await consultar(
-        `UPDATE public.avisos SET leido_en = now()
-         WHERE centro_id = $1 AND referencia_id = $2 AND leido_en IS NULL`,
-        [rows[0].centro_id, id],
-      );
-      return pedido;
+      try {
+        return await database.transaction(async (client) => {
+          const { rows: visibles } = await client.query(
+            `SELECT p.id FROM public.pedidos p
+             JOIN public.centros yo ON yo.usuario_id = $1
+               AND yo.id IN (p.comprador_centro_id, p.vendedor_centro_id)
+             WHERE p.id = $2 FOR SHARE OF p`,
+            [usuarioId, id],
+          );
+          if (visibles.length === 0) throw pedidoNoEncontrado();
+          // Consulta nueva tras obtener el bloqueo: lee lo ya confirmado.
+          const { rows } = await client.query(SELECT_DETALLE, [usuarioId, id]);
+          const pedido = aDetalle(rows);
+          await client.query(
+            `UPDATE public.avisos SET leido_en = now()
+             WHERE centro_id = $1 AND referencia_id = $2 AND leido_en IS NULL`,
+            [rows[0].centro_id, id],
+          );
+          return pedido;
+        });
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        console.error(`Error de PostgreSQL en pedidos: ${error?.code ?? 'error desconocido'}`);
+        throw databaseUnavailable();
+      }
     },
 
     // US-80 CA4 y CA5: el vendedor marca como cobrada una venta aceptada o recibida.

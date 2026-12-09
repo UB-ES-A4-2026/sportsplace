@@ -253,21 +253,28 @@ test('US-83 (decisión pendiente pedido_cobrado): marcar como cobrado no crea av
 
 // --- Leídos al abrir el pedido (CA6, T83-2) -------------------------------------
 
+const visible = [{ id: PEDIDO }];
+
 test('US-83 CA6 · E2E-5: abrir el pedido marca leídos los avisos no leídos del centro con ese pedido', async () => {
-  const database = fakeDatabase([detalle({}, MONTJUIC), { rows: [], rowCount: 2 }]);
+  const database = fakeDatabase([visible, detalle({}, MONTJUIC), { rows: [], rowCount: 2 }]);
   const pedido = await createPedidosRepository(database).obtener(USUARIO_VENDEDOR, PEDIDO);
 
   assert.equal(pedido.id, PEDIDO);
-  const [, marcar] = database.log;
+  const [bloquear, leer, marcar] = database.log;
+  // Bloqueo, lectura y marcado en una sola transacción y en este orden.
+  assert.match(bloquear.sql, /FROM public\.pedidos p JOIN public\.centros yo .* WHERE p\.id = \$2 FOR SHARE OF p$/);
+  assert.deepEqual(bloquear.values, [USUARIO_VENDEDOR, PEDIDO]);
+  assert.match(leer.sql, /^SELECT to_jsonb\(p\) AS fila/);
+  assert.equal(database.estado.commit, true);
   assert.match(marcar.sql, /^UPDATE public\.avisos SET leido_en = now\(\) WHERE centro_id = \$1 AND referencia_id = \$2 AND leido_en IS NULL$/);
   // El centro es el de la sesión (el del JOIN), no el otro centro del pedido.
   assert.deepEqual(marcar.values, [MONTJUIC, PEDIDO]);
 });
 
 test('US-83 CA6: el comprador marca los suyos, no los del vendedor', async () => {
-  const database = fakeDatabase([detalle({}, GRACIA), sinCambios]);
+  const database = fakeDatabase([visible, detalle({}, GRACIA), sinCambios]);
   await createPedidosRepository(database).obtener(USUARIO_COMPRADOR, PEDIDO);
-  assert.deepEqual(database.log[1].values, [GRACIA, PEDIDO]);
+  assert.deepEqual(database.log[2].values, [GRACIA, PEDIDO]);
 });
 
 test('US-83 CA6: si el pedido no se puede ver (404, otro centro o id inválido), no se marca nada', async () => {
