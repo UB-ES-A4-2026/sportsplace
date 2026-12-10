@@ -5,6 +5,7 @@ import { esUuid } from '../repositories/anuncios.js';
 import { validarPaginacion } from '../validation/anuncios.js';
 import { validarPerfil } from '../validation/perfil.js';
 import { validarUbicacion } from '../validation/ubicacion.js';
+import { validarPaginaValoraciones } from '../validation/valoraciones-centro.js';
 
 function centroNoEncontrado() {
   return new ApiError(404, 'NO_ENCONTRADO', 'No hay ningún centro asociado a tu cuenta.');
@@ -68,6 +69,14 @@ export function centrosRouter() {
     const centro = await perfilPublico(request);
     response.json(await getAnuncios(request).listarDeCentro(centro.id, { pagina, porPagina }));
   });
+
+  // US-45: perfil público de valoraciones; solo sesión con email confirmado.
+  router.get('/:id/valoraciones', requireAuth, requireEmailConfirmado, async (request, response) => {
+    if (!esUuid(request.params.id)) throw perfilNoEncontrado();
+    const pagina = validarPaginaValoraciones(request.query.pagina);
+    response.json(await getCentros(request).valoraciones(request.params.id, pagina));
+  });
+  router.all('/:id/valoraciones', methodNotAllowed(['GET']));
 
   // US-07 (CA22): no hay ruta para editar otro centro por id, así que otros
   // métodos sobre /:id siguen respondiendo 404 y no 405.
