@@ -18,6 +18,8 @@ El frontend **solo habla con nuestra API** (`/api/...`). No llama a Supabase Aut
 
 ## Convenciones
 
+T45-1 (US-45) añade `GET /api/centros/:id/valoraciones?pagina=n` y el resumen en el detalle del catálogo; el contrato se detalla en la sección US-45 al final.
+
 - Todas las rutas empiezan por `/api`. En desarrollo, Vite redirige `/api` al servidor.
 - Peticiones y respuestas en JSON (`Content-Type: application/json`). Excepción: `POST /api/anuncios` recibe `multipart/form-data` (US-13); su respuesta sigue siendo JSON.
 - Las rutas privadas necesitan la cabecera `Authorization: Bearer <access_token>`.
@@ -1204,3 +1206,31 @@ La migración [20261112130000_pedidos_pagado_recibido.sql](../supabase/migration
 `pedidos_pagado_solo_venta` (`pagado_en` solo en ventas, US-80 CA8) y
 `pedidos_recibido_con_fecha` (`estado <> 'recibido' OR recibido_en IS NOT NULL`,
 US-42 CA13). Pruebas: [supabase/tests/pedidos_pagado_recibido.sql](../supabase/tests/pedidos_pagado_recibido.sql).
+
+## US-45 · Valoraciones públicas de un centro (T45-1)
+
+`GET /api/centros/:id/valoraciones?pagina=n` exige sesión y email confirmado. Cualquier centro confirmado puede consultar cualquier centro, incluido el propio.
+
+```json
+{
+  "resumen": { "media": 4.3, "total": 12, "reparto": { "1": 0, "2": 0, "3": 0, "4": 8, "5": 4 } },
+  "valoraciones": [{ "id": "uuid", "puntuacion": 4, "comentario": "Material en buen estado.", "rol_autor": "comprador", "centro_autor": { "id": "uuid", "nombre": "Club", "eliminado": false }, "creada_en": "2026-12-01T10:00:00+00:00", "respuesta": null }],
+  "pagina": 1, "por_pagina": 10, "total": 12
+}
+```
+
+La media cuenta todas las valoraciones recibidas por ese centro, en ambos papeles. Se calcula en PostgreSQL con `ROUND(AVG(puntuacion)::numeric, 1)`: 4,25 → 4,3; 4,24 → 4,2; 13/3 → 4,3; 5 → número 5 (la web muestra «5,0»). Sin valoraciones: `media: null`, total 0, las cinco cuentas a 0 y lista vacía. El resumen y la página se leen en una sentencia y conservan el mismo snapshot.
+
+Orden: `creada_en DESC, id ASC`. Página de 10; por defecto 1. Una página fuera de rango devuelve lista vacía y el mismo resumen. Solo se aceptan dígitos, entero positivo y OFFSET representable. `eliminado` es false y `respuesta` null hasta US-11/US-46. Los comentarios se devuelven como texto plano con sus saltos de línea. Nunca se devuelven `autor_usuario_id` ni `pedido_id`.
+
+| HTTP | code | Situación |
+|---|---|---|
+| 400 | DATOS_INVALIDOS | Página inválida; `details.pagina`: «La página debe ser un número mayor que 0.» |
+| 401 | NO_AUTENTICADO | Sin sesión o token inválido. |
+| 403 | EMAIL_NO_CONFIRMADO | Email pendiente de confirmar. |
+| 404 | NO_ENCONTRADO | Centro inexistente o id no UUID. |
+| 503 | BASE_DATOS_NO_DISPONIBLE | Fallo al consultar PostgreSQL. |
+
+`GET /api/catalogo/:id` añade dentro de `centro` los campos `valoracion_media` (número o null) y `total_valoraciones` (entero). Conserva `es_favorito` de US-25. Las tarjetas de `GET /api/catalogo` no cambian.
+
+Pruebas: `backend/test/valoraciones-centro.test.js` cubre rutas, errores, DTO y paginación. `npm --prefix backend run test:valoraciones-centro:sql` ejecuta la consulta real contra el Supabase local aislado y comprueba todos los redondeos de CA2, ambos papeles, páginas 10/2/vacía, reparto, privacidad y detalle con favoritos; está incluido en el job E2E del CI. Depende de la tabla y la migración canónica de T44-1; no añade otra versión del mismo esquema.

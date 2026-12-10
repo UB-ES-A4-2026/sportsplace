@@ -3,6 +3,7 @@ import { Fragment, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { listarAnunciosDelCentro, obtenerCentro } from '../api/centros.js';
 import TarjetaAnuncioCentro from '../components/TarjetaAnuncioCentro.jsx';
+import ValoracionesCentro from '../components/ValoracionesCentro.jsx';
 import { IconoDeporte } from '../diseno/IconoDeporte.jsx';
 import { TEXTOS_PERFIL } from '../perfil/perfil.js';
 import {
@@ -123,8 +124,6 @@ function PerfilDeCentro({ centro, lista, pagina, alCambiarDePagina }) {
           </div>
         </div>
       </div>
-      {/* [Depende de US-45] hueco para la puntuación del centro. */}
-
       <div className="centro-cuerpo">
         <div className="perfil-rejilla">
           <section className="perfil-bloque" aria-labelledby="titulo-sobre-nosotros">
@@ -167,6 +166,10 @@ function PerfilDeCentro({ centro, lista, pagina, alCambiarDePagina }) {
               </ul>
             )}
           </section>
+
+          {/* US-45: «Valoraciones» (#valoraciones), antes de «Anuncios activos». Hace su propia carga: si falla, el
+              resto del perfil se sigue viendo (CA10). También la ve el propio centro (US-10 CA4). */}
+          <ValoracionesCentro centroId={centro.id} />
         </div>
 
         <section className="perfil-bloque-anuncios" aria-labelledby="titulo-anuncios">
