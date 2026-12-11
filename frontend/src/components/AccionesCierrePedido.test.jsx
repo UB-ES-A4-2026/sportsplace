@@ -78,7 +78,8 @@ describe('AccionesCierrePedido · «Marcar como cobrado» (US-80)', () => {
     await waitFor(() => assert.deepEqual(llamadas.aviso, [{ tipo: 'exito', texto: 'Pedido marcado como cobrado.' }]));
     assert.deepEqual(llamadas.actualizado, [cobrado]);
     assert.deepEqual(llamadas.fallo, []);
-    assert.equal(dialogo().open, false);
+    // `onAviso` llega antes de que React vuelva a pintar: el `<dialog>` se cierra en un `useEffect`.
+    await waitFor(() => assert.equal(dialogo().open, false));
   });
 
   test('ante un 409, el `message` de la API y recargar el pedido; el diálogo se cierra sin aviso verde', async () => {
@@ -91,8 +92,8 @@ describe('AccionesCierrePedido · «Marcar como cobrado» (US-80)', () => {
     await waitFor(() => assert.deepEqual(llamadas.fallo, [{ mensaje, recargar: true }]));
     assert.deepEqual(llamadas.aviso, []);
     assert.deepEqual(llamadas.actualizado, []);
-    assert.equal(dialogo().open, false);
-    assert.equal(screen.getByRole('button', { name: 'Marcar como cobrado' }).disabled, false);
+    await waitFor(() => assert.equal(dialogo().open, false));
+    await waitFor(() => assert.equal(screen.getByRole('button', { name: 'Marcar como cobrado' }).disabled, false));
   });
 });
 
@@ -118,6 +119,9 @@ describe('AccionesCierrePedido · «He recibido el material» (US-42)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'He recibido el material' }));
     fireEvent.click(enDialogo().getByRole('button', { name: 'Sí, lo he recibido' }));
     await waitFor(() => assert.deepEqual(llamadas.fallo, [{ noEncontrado: true }]));
+    // Antes de volver a pulsar, el diálogo cerrado y el botón otra vez activo (el repintado va detrás de `onFallo`).
+    await waitFor(() => assert.equal(dialogo().open, false));
+    await waitFor(() => assert.equal(screen.getByRole('button', { name: 'He recibido el material' }).disabled, false));
 
     api.responder('POST /api/pedidos/p1/recibir', sinConexion());
     fireEvent.click(screen.getByRole('button', { name: 'He recibido el material' }));

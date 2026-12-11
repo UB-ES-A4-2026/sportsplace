@@ -146,7 +146,7 @@ describe('AccionesPedidoVendedor · «Rechazar» (US-79)', () => {
     respuesta.soltar({ pedido: rechazado });
     await waitFor(() => assert.deepEqual(llamadas.aviso, [{ tipo: 'exito', texto: 'Pedido rechazado.' }]));
     assert.deepEqual(llamadas.actualizado, [rechazado]);
-    assert.equal(dialogoRechazo().open, false);
+    await waitFor(() => assert.equal(dialogoRechazo().open, false));
   });
 
   test('un 400 con errores de campo (US-79 CA8): el mensaje bajo su campo, el diálogo abierto y sin aviso rojo', async () => {
@@ -175,7 +175,7 @@ describe('AccionesPedidoVendedor · «Rechazar» (US-79)', () => {
     assert.equal(dialogoRechazo().querySelector('textarea').value, 'No hacemos envíos fuera de Barcelona.');
 
     fireEvent.click(enRechazo().getByRole('button', { name: 'Cancelar' }));
-    assert.equal(dialogoRechazo().open, false);
+    await waitFor(() => assert.equal(dialogoRechazo().open, false));
     abrirRechazo();
     assert.equal(dialogoRechazo().querySelector('textarea').value, '');
     assert.equal(enRechazo().getByLabelText('Motivo').value, '');
@@ -189,6 +189,6 @@ describe('AccionesPedidoVendedor · «Rechazar» (US-79)', () => {
     rechazar();
 
     await waitFor(() => assert.deepEqual(llamadas.fallo, [{ mensaje: undefined, recargar: undefined, noEncontrado: true }]));
-    assert.equal(dialogoRechazo().open, false);
+    await waitFor(() => assert.equal(dialogoRechazo().open, false));
   });
 });
