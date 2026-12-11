@@ -125,3 +125,11 @@ export function alContar(estado, noLeidos, hechasAlPedir = []) {
 export function alLeerTodos() {
   return { servidor: 0, pendientes: {} };
 }
+
+// US-47 («Pantallas para el boceto»): el aviso de un mensaje lleva un bocadillo. Los de pedido (US-83) llevan la caja de
+// «Pedidos», y cualquier otro, la campana. El icono es decorativo: el texto del aviso ya dice de qué va.
+export function iconoDelAviso(tipo) {
+  if (tipo === 'mensaje_nuevo') return 'mensaje';
+  if (String(tipo ?? '').startsWith('pedido_')) return 'pedido';
+  return 'aviso';
+}
