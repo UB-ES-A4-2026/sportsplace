@@ -225,8 +225,10 @@ test('US-109 · CA10 · forma de la respuesta y orden', async ({ request, cuenta
   expect(cuerpo).toMatchObject({ pagina: 1, por_pagina: 20 });
   expect(Object.keys(cuerpo.pedidos[0]).sort()).toEqual([
     // `metodo_entrega` lo añade US-40 CA18 («Recogida» o «Envío» en cada fila).
-    'anuncio', 'creado_en', 'estado', 'id', 'metodo_entrega', 'modalidad', 'otro_centro', 'pagado_en', 'total_centimos', 'unidades',
+    'anuncio', 'creado_en', 'estado', 'id', 'metodo_entrega', 'modalidad', 'otro_centro', 'pagado_en', 'puedo_valorar', 'total_centimos', 'unidades',
   ]);
+  // US-44 CA12 amplía el contrato de US-109; en un pendiente no se puede valorar.
+  expect(cuerpo.pedidos[0].puedo_valorar).toBe(false);
   const resumen = cuerpo.pedidos.find((p) => p.id === id);
   expect(resumen).toMatchObject({
     anuncio: { titulo: A1.titulo }, otro_centro: { id: centros.b.id, nombre: centros.b.nombre },

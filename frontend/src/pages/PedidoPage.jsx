@@ -6,6 +6,7 @@ import Aviso from '../components/Aviso.jsx';
 import EtiquetaPagado from '../components/EtiquetaPagado.jsx';
 import PanelPedidoVendedor from '../components/PanelPedidoVendedor.jsx';
 import SeguimientoPedido from '../components/SeguimientoPedido.jsx';
+import TarjetaValoracion from '../components/TarjetaValoracion.jsx';
 import { obtenerPedido } from '../pedidos/api.js';
 import { lineaRecibido } from '../pedidos/cierre.js';
 import {
@@ -107,7 +108,7 @@ const ICONOS_ESTADO = { pendiente: Clock, aceptado: Check, rechazado: X, cancela
 // pendiente). Arriba, en una fila, «← Volver a pedidos», el título y el estado en pastilla (con «Pagado»). Debajo, dos
 // columnas que empiezan a la misma altura:
 // - izquierda (ancha): el panel de la situación (el del vendedor o el seguimiento del comprador), la tarjeta de cobro de
-//   US-80 y la tarjeta del anuncio con «Datos del pedido» en baldosas;
+//   US-80, la tarjeta del anuncio con «Datos del pedido» en baldosas y, en los recibidos, la de «Valoración» (US-44);
 // - derecha (360 px): el otro centro, la entrega (US-40, con «Recibido el …» de US-42) y el historial.
 // El orden del DOM es el visual (WCAG 2.4.3); en móvil, una columna en ese mismo orden.
 function DetallePedido({ pedido, acciones }) {
@@ -140,6 +141,9 @@ function DetallePedido({ pedido, acciones }) {
           {vendedor ? <PanelPedidoVendedor pedido={pedido} acciones={acciones} /> : <SeguimientoPedido pedido={pedido} acciones={acciones} />}
           {vendedor && puedeCobrar(pedido) && <TarjetaCobro pedido={pedido} acciones={acciones} />}
           <DatosDelPedido pedido={pedido} />
+          {/* US-44: tarjeta «Valoración», solo en pedidos recibidos, debajo de «Datos del pedido» y antes de la columna
+              derecha en el DOM (orden del foco). */}
+          <TarjetaValoracion pedido={pedido} {...acciones} />
         </div>
 
         <div className="pedido-columna pedido-columna--lateral">
