@@ -206,6 +206,34 @@ describe('AvisosProvider · leer (CA6 a CA9)', () => {
   });
 });
 
+describe('AvisosProvider · al abrir una conversación (US-47 CA6)', () => {
+  test('cuando /mensajes/:id marca la conversación como leída, la campana vuelve a contar', async () => {
+    api.noLeidos = 1;
+    await pintar();
+    assert.equal(noLeidos(), 1);
+
+    // La API ya ha marcado como leídos los avisos de esa conversación: el contador baja a 0.
+    api.noLeidos = 0;
+    await act(async () => { window.dispatchEvent(new window.Event('sportsplace:conversacion-leida')); });
+
+    assert.equal(contadores(), 2);
+    assert.equal(noLeidos(), 0);
+  });
+
+  test('sin sesión, el aviso de la conversación no pide nada', async () => {
+    await pintar({ activo: false });
+    await act(async () => { window.dispatchEvent(new window.Event('sportsplace:conversacion-leida')); });
+    assert.equal(contadores(), 0);
+  });
+
+  test('al salir de la pantalla deja de escuchar', async () => {
+    const { unmount } = await pintar();
+    unmount();
+    await act(async () => { window.dispatchEvent(new window.Event('sportsplace:conversacion-leida')); });
+    assert.equal(contadores(), 1);
+  });
+});
+
 describe('useAvisos sin proveedor', () => {
   test('da 0 y acciones que no hacen nada', async () => {
     let valor;
