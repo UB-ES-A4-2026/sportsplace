@@ -4,6 +4,8 @@ import { comprobarTransicion, papelEn, transicionNoPermitida } from '../services
 import { motivoDelPapel } from '../validation/cancelar-pedido.js';
 import { validarMetodoPago } from '../validation/pedidos.js';
 import { createAceptarPedido } from './aceptar-pedido.js';
+import { createValoracionesRepository } from './valoraciones.js';
+import { puedeValorar } from '../services/plazo-valoracion.js';
 import { anuncioNoEncontrado } from './anuncios.js';
 import { databaseUnavailable } from './centros.js';
 
@@ -131,8 +133,9 @@ function aResumen(fila, urlFoto) {
   };
 }
 
-export function createPedidosRepository(database, { urlFoto = () => null } = {}) {
+export function createPedidosRepository(database, { urlFoto = () => null, ahora = () => new Date() } = {}) {
   const aceptarPedido = createAceptarPedido(database);
+  const valoraciones = createValoracionesRepository(database, { ahora });
 
   async function consultar(sql, values) {
     try {
@@ -207,7 +210,12 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
     async obtener(usuarioId, id) {
       if (!esIdDePedido(id)) throw pedidoNoEncontrado();
       const { rows } = await consultar(SELECT_DETALLE, [usuarioId, id]);
-      return aDetalle(rows);
+      return valoraciones.anadirDetalle(aDetalle(rows));
+    },
+
+    // US-44: la visibilidad y la validacion se ordenan dentro de la operacion.
+    valorar(usuarioId, id, cuerpo) {
+      return valoraciones.crear(usuarioId, id, cuerpo);
     },
 
     // US-80 CA4 y CA5: el vendedor marca como cobrada una venta aceptada o recibida.
@@ -370,6 +378,9 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
       const { rows } = await consultar(
         `SELECT p.id, p.anuncio_id, p.titulo_anuncio, p.unidades, p.modalidad, p.total_centimos,
                 p.estado, p.metodo_entrega, p.creado_en, to_jsonb(p) ->> 'pagado_en' AS pagado_en,
+                p.recibido_en,
+                EXISTS (SELECT 1 FROM public.valoraciones v
+                  WHERE v.pedido_id = p.id AND v.centro_autor_id = p.${propio}) AS ya_valorado,
                 o.id AS otro_id, o.nombre AS otro_nombre,
                 (SELECT f.ruta FROM public.anuncio_fotos f
                   WHERE f.anuncio_id = p.anuncio_id ORDER BY f.es_principal DESC, f.orden LIMIT 1) AS ruta_foto
@@ -380,7 +391,10 @@ export function createPedidosRepository(database, { urlFoto = () => null } = {})
          LIMIT $2 OFFSET $3`,
         [usuarioId, POR_PAGINA_PEDIDOS, (pagina - 1) * POR_PAGINA_PEDIDOS],
       );
-      return { pedidos: rows.map((fila) => aResumen(fila, urlFoto)), pagina, total, por_pagina: POR_PAGINA_PEDIDOS };
+      const instante = ahora();
+      return { pedidos: rows.map((fila) => ({ ...aResumen(fila, urlFoto),
+        puedo_valorar: puedeValorar(fila, fila.ya_valorado === true, instante) })),
+      pagina, total, por_pagina: POR_PAGINA_PEDIDOS };
     },
 
     // US-109 CA9 y CA12: pedidos recibidos en `pendiente` del centro de la sesión.

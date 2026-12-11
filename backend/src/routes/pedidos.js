@@ -5,6 +5,7 @@ import { validarEntregaPedido } from '../validation/entrega-pedido.js';
 import { validarListaPedidos, validarPedido } from '../validation/pedidos.js';
 import { validarCancelacionPedido } from '../validation/cancelar-pedido.js';
 import { validarRechazoPedido } from '../validation/rechazar-pedido.js';
+import { esIdDePedido, pedidoNoEncontrado } from '../repositories/pedidos.js';
 
 // E06: todas las rutas de pedidos son privadas y exigen el email confirmado.
 export function pedidosRouter() {
@@ -56,6 +57,13 @@ export function pedidosRouter() {
     response.json({ pedido });
   });
 
+  // US-44 CA11-CA13: autenticacion, pedido visible, datos, estado, plazo, duplicado.
+  router.post('/:id/valoracion', async (request, response) => {
+    if (!esIdDePedido(request.params.id)) throw pedidoNoEncontrado();
+    const valoracion = await getPedidos(request).valorar(request.usuario.id, request.params.id.toLowerCase(), request.body);
+    response.status(201).json({ valoracion });
+  });
+
   // US-39 CA5: cancelar con motivo; el motivo del papel lo comprueba el repositorio (CA6).
   router.post('/:id/cancelar', async (request, response) => {
     const datos = validarCancelacionPedido(request.body);
@@ -70,6 +78,7 @@ export function pedidosRouter() {
   router.all('/:id/rechazar', methodNotAllowed(['POST']));
   router.all('/:id/marcar-pagado', methodNotAllowed(['POST']));
   router.all('/:id/recibir', methodNotAllowed(['POST']));
+  router.all('/:id/valoracion', methodNotAllowed(['POST']));
   router.all('/:id/cancelar', methodNotAllowed(['POST']));
 
   return router;
