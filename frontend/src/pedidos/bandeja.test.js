@@ -86,10 +86,14 @@ test('US-109 · CA6 y E2E-1 · fila del pedido', () => {
     total: '34,00 €',
     estado: { etiqueta: 'Pendiente', color: 'amarillo' },
     pagado: false,
+    pendienteDeValorar: false,
     entrega: null,
     fecha: '21/10/2026',
   });
   assert.equal(filaDePedido({ ...RESUMEN, pagado_en: '2026-10-22T10:00:00Z' }).pagado, true);
+  // US-44 CA10: «Pendiente de valorar» solo con `puedo_valorar`.
+  assert.equal(filaDePedido({ ...RESUMEN, estado: 'recibido', puedo_valorar: true }).pendienteDeValorar, true);
+  assert.equal(filaDePedido({ ...RESUMEN, estado: 'recibido', puedo_valorar: false }).pendienteDeValorar, false);
   assert.equal(filaDePedido({ ...RESUMEN, anuncio: { ...RESUMEN.anuncio, foto_principal_url: null } }).foto, null);
 });
 

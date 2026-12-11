@@ -190,7 +190,7 @@ Como responsable del centro que ofrece un anuncio, quiero ver las preguntas que 
 ## (3) US-65 · Veo todas mis conversaciones en una bandeja
 
 **Épica:** E05 · **Prioridad:** Should · **Puntos:** 3 · **Sprint:** 3 · **Depende de:** US-28 y US-77 (en dev)
-**Cambios respecto al backlog original:** Se define la bandeja `/mensajes`, el enlace «Mensajes» de la cabecera con contador de no leídas, la regla exacta de «sin leer» y la paginación. El aviso en la campana es US-47 (E09) y no se implementa aquí. CA6, CA14 y las columnas de CA15 ya están en `dev` desde el Sprint 2 (se adelantaron en T28-1 y T77-1, ver US-77 CA7): en esta historia solo se comprueban. Faltan los dos índices de CA15.
+**Cambios respecto al backlog original:** Se define la bandeja `/mensajes`, el enlace «Mensajes» de la cabecera con contador de no leídas, la regla exacta de «sin leer» y la paginación. El aviso en la campana es US-47 (E09) y no se implementa aquí. Las columnas de CA15 ya están en `dev` desde el Sprint 2 (T28-1). CA6 y CA14 se adelantan en US-77 (CA7: `POST /api/conversaciones/:id/leida` en T77-1 y la llamada al abrir `/mensajes/:id` en T77-2) y llegan a `dev` con US-77, antes que esta historia: aquí solo se comprueban. Faltan los dos índices de CA15.
 
 **Historia**
 Como responsable de un centro, quiero ver juntas todas las conversaciones que tengo como comprador y como vendedor, para retomar lo hablado sin buscar el anuncio.

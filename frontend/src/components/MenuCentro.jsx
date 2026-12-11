@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useCentro } from '../centro/useCentro.js';
+import { TEXTOS as TEXTOS_FAVORITOS } from '../favoritos/favoritos.js';
 import { inicialesDe } from '../utilidades/iniciales.js';
 import BotonCerrarSesion from './BotonCerrarSesion.jsx';
 
-// Menú del centro en la cabecera privada (US-07 CA1): «nombre del centro ▾» con «Mi perfil» y «Cerrar sesión» (US-67).
+// Menú del centro en la cabecera privada (US-07 CA1): «nombre del centro ▾» con «Mi perfil», «Favoritos» (US-25) y
+// «Cerrar sesión» (US-67).
 // «Equipo» (US-08) y «Ajustes» (US-11) se añaden en sus historias. Se cierra al pulsar fuera, con Esc o al navegar.
 export default function MenuCentro() {
   const { centro } = useCentro();
@@ -51,6 +53,8 @@ export default function MenuCentro() {
       </button>
       <div id={idOpciones} className="menu-centro-opciones" hidden={!abierto}>
         <Link to="/perfil">Mi perfil</Link>
+        {/* US-25: «Favoritos», después de «Mi perfil» (E04, «Pantallas para el boceto»). */}
+        <Link to="/favoritos">{TEXTOS_FAVORITOS.menu}</Link>
         <BotonCerrarSesion />
       </div>
     </div>
