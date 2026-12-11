@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpToLine, Package } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpToLine, Package, Star } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { listarPedidos } from '../api/pedidos.js';
@@ -14,7 +14,9 @@ import {
   vacioDe,
 } from '../pedidos/bandeja.js';
 import useContadorPedidos from '../pedidos/useContadorPedidos.js';
+import { TEXTOS as TEXTOS_VALORACION } from '../pedidos/valoracion.js';
 import '../pedidos/pedidos.css';
+import '../pedidos/valoracion.css';
 
 // Clase .s2-estado--… de tokens.css para cada color de estado de bandeja.js (el texto sigue siendo el del CA).
 const CLASE_ESTADO = { amarillo: 'pendiente', verde: 'aceptado', rojo: 'rechazado', gris: 'cancelado', azul: 'recibido' };
@@ -178,6 +180,11 @@ function Bandeja({ lista, pestana, pagina, irAPagina }) {
               <td className="pedidos-estado" data-columna={estado}>
                 <span className={`s2-estado s2-estado--${CLASE_ESTADO[fila.estado.color] ?? 'cancelado'}`}>{fila.estado.etiqueta}</span>
                 {fila.pagado && <span className="s2-pagado">{TEXTOS.pagado}</span>}
+                {fila.pendienteDeValorar && (
+                  <span className="s2-pendiente-valorar">
+                    <Star size={14} strokeWidth={3} aria-hidden="true" />{TEXTOS_VALORACION.pendiente}
+                  </span>
+                )}
               </td>
               <td className="pedidos-fecha" data-columna={fecha}>{fila.fecha}</td>
             </tr>
