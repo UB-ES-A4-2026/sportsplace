@@ -158,7 +158,7 @@ test('US-47 · E2E-2 · B envía 3 mensajes seguidos: insignia «1» y «… te 
   expect(avisos[0]).toMatchObject({ tipo: 'mensaje_nuevo', contador: 3, leido_en: null });
 });
 
-test('US-47 · E2E-3 · A abre la conversación desde «Mensajes», sin pulsar el aviso: queda leído; B escribe otra vez y hay un aviso nuevo con contador 1 (CA3, CA6)', async ({ page, request, cuentas }) => {
+test('US-47 · E2E-3 · A abre la conversación desde «Mensajes», sin pulsar el aviso: queda leído y la insignia se va sin salir; B escribe otra vez y hay un aviso nuevo con contador 1 (CA3, CA6)', async ({ page, request, cuentas }) => {
   const anuncio = await anuncioDeA();
   const conversacion = await bEscribe(request, cuentas, anuncio, [PREGUNTA]);
 
@@ -178,12 +178,15 @@ test('US-47 · E2E-3 · A abre la conversación desde «Mensajes», sin pulsar e
   expect((await lectura).status()).toBe(200);
   await expect(page.getByRole('main').getByText(PREGUNTA, { exact: true })).toBeVisible();
 
-  // Al volver a «Mensajes» la campana vuelve a contar (US-116 CA2: en cada cambio de ruta) y ya no hay insignia.
+  // Sin salir de la conversación, la insignia desaparece: la campana vuelve a contar al quedar leída (T47-2, CA6),
+  // no por el siguiente cambio de ruta (US-116 CA2).
+  await esperarInsignia(page, 0);
+  await expect(page).toHaveURL(new RegExp(`/mensajes/${conversacion.id}$`));
+
+  // 3) CA3: A vuelve a «Mensajes» (si siguiera en la conversación, la recarga la volvería a leer) y B escribe otra vez.
+  // El aviso leído no se reutiliza: hay uno nuevo, sin leer y en singular.
   await page.getByRole('link', { name: '← Mensajes' }).click();
   await expect(page).toHaveURL(/\/mensajes$/);
-  await esperarInsignia(page, 0);
-
-  // 3) CA3: B escribe otra vez. El aviso leído no se reutiliza: hay uno nuevo, sin leer y en singular.
   expect((await enviarMensaje(request, conversacion.token, conversacion.id, OTRA_VEZ)).status()).toBe(201);
   await page.reload();
   await esperarInsignia(page, 1);
