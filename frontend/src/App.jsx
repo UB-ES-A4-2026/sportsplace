@@ -1,5 +1,6 @@
 import { Route, Routes } from 'react-router';
 import Layout from './components/Layout.jsx';
+import AvisosPage from './pages/AvisosPage.jsx';
 import CatalogoPage from './pages/CatalogoPage.jsx';
 import RutaPrivada from './components/RutaPrivada.jsx';
 import CentroPage from './pages/CentroPage.jsx';
@@ -55,6 +56,8 @@ export default function App() {
           <Route path="anuncios/:id/pedir" element={<PedirPage />} />
           <Route path="pedidos/:id" element={<PedidoPage />} />
           <Route path="mensajes" element={<MensajesPage />} />
+          {/* US-116: todos los avisos del centro, con «Todos» y «Sin leer». */}
+          <Route path="avisos" element={<AvisosPage />} />
           <Route path="mensajes/nueva" element={<MensajeNuevoPage />} />
           <Route path="mensajes/:id" element={<ConversacionPage />} />
           <Route path="centros/:id" element={<CentroPage />} />
