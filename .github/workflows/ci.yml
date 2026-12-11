@@ -119,6 +119,8 @@ jobs:
         run: npm --prefix backend run test:valoraciones:sql
       - name: Probar web y API contra la base de pruebas
         run: npm --prefix e2e test
+      - name: US-45 CA2 y API de valoraciones contra PostgreSQL real
+        run: npm --prefix backend run test:valoraciones-centro:sql
       - name: Guardar informe y evidencia de fallos
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

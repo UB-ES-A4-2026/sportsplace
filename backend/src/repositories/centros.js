@@ -1,4 +1,5 @@
 import { ApiError } from '../errors.js';
+import { createValoracionesCentroRepository } from './valoraciones-centro.js';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -30,6 +31,7 @@ export function codigoPostalDesconocido() {
 
 export function createCentrosRepository(database) {
   return {
+    valoraciones: createValoracionesCentroRepository(database).listar,
     // US-01: crea el centro y su cuenta en la misma transacción. Si la cuenta
     // no se puede crear, el centro no se guarda; el índice único del email
     // impide dos altas simultáneas con el mismo email. Si el código postal está
