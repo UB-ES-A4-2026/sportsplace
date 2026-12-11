@@ -1,22 +1,27 @@
 name: Smoke Render (T12-6)
-run-name: T12-6 · ${{ github.event_name == 'push' && 'programar smoke' || 'smoke remoto' }} · ${{ inputs.expected_sha || github.sha }}
+run-name: T12-6 · ${{ github.event_name == 'push' && 'programar smoke' || 'smoke remoto' }} · ${{ inputs.deployment_branch || github.ref_name }} · ${{ inputs.expected_sha || github.sha }}
 
 on:
   push:
-    branches: [staging]
+    branches: [staging, main]
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: Commit completo de staging que Render debe servir
+        description: Commit completo que Render debe servir
         required: true
         type: string
+      deployment_branch:
+        description: main es producción; staging es el entorno de QA
+        required: true
+        type: choice
+        options: [staging, main]
 
 permissions:
   contents: read
 
 jobs:
   dispatch:
-    name: Programar smoke de staging
+    name: Programar smoke de ${{ github.ref_name }}
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -33,7 +38,7 @@ jobs:
       - name: Lanzar la espera en una ref distinta del commit desplegable
         env:
           GH_TOKEN: ${{ github.token }}
-          SMOKE_RUNNER_REF: chore/T12-6-smoke-render-automatico
+          SMOKE_RUNNER_REF: chore/T12-6-smoke-produccion
         run: node tools/scripts/dispatch-render-smoke.js
 
   smoke:
@@ -42,14 +47,25 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     concurrency:
-      group: render-smoke-${{ inputs.expected_sha }}
+      group: render-smoke-${{ inputs.deployment_branch }}-${{ inputs.expected_sha }}
       cancel-in-progress: false
     env:
       EXPECTED_COMMIT: ${{ inputs.expected_sha }}
-      DEPLOY_URL: https://sportsplace-pruebas.onrender.com
+      DEPLOYMENT_BRANCH: ${{ inputs.deployment_branch }}
     steps:
-      - name: Validar el SHA recibido antes de descargar código
-        run: node -e "if (!/^[a-f0-9]{40}$/.test(process.env.EXPECTED_COMMIT) || process.env.EXPECTED_COMMIT.length !== 40 || process.env.EXPECTED_COMMIT === process.env.GITHUB_SHA) process.exit(1)"
+      - name: Validar el SHA y elegir la URL cerrada antes de descargar código
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { appendFileSync } from 'node:fs';
+          const urls = { main: 'https://sportsplace.onrender.com', staging: 'https://sportsplace-pruebas.onrender.com' };
+          const url = Object.hasOwn(urls, process.env.DEPLOYMENT_BRANCH) ? urls[process.env.DEPLOYMENT_BRANCH] : null;
+          assert.ok(url, 'Rama de despliegue no permitida.');
+          const sha = process.env.EXPECTED_COMMIT;
+          assert.ok(typeof sha === 'string' && sha.length === 40 && /^[a-f0-9]{40}$/.test(sha), 'Se necesita el SHA completo.');
+          assert.notEqual(sha, process.env.GITHUB_SHA, 'El runner debe estar separado del commit desplegable.');
+          appendFileSync(process.env.GITHUB_ENV, `DEPLOY_URL=${url}\n`);
+          NODE
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.expected_sha }}
@@ -57,7 +73,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Esperar a que Render sirva exactamente el commit de staging
+      - name: Esperar a que Render sirva exactamente el commit de la rama elegida
         run: npm --prefix tools run deploy:wait -- "$DEPLOY_URL" "$EXPECTED_COMMIT"
       - name: Smoke HTTP contra el entorno real
         run: npm --prefix tools run deploy:check -- "$DEPLOY_URL"
@@ -69,11 +85,14 @@ jobs:
             redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { 'Cache-Control': 'no-cache' },
           });
           assert.equal(response.status, 200);
-          assert.equal((await response.json()).commit, process.env.EXPECTED_COMMIT);
+          const health = await response.json();
+          assert.equal(health.status, 'ok');
+          assert.equal(health.service, 'sportsplace-api');
+          assert.equal(health.commit, process.env.EXPECTED_COMMIT);
           NODE
       - name: Guardar resultado y versión en el resumen de Actions
         if: always()
         env:
           SMOKE_STATUS: ${{ job.status }}
         run: |
-          printf '### T12-6 · Smoke remoto\n\n- Entorno: %s\n- Commit esperado: `%s`\n- Resultado: **%s**\n' "$DEPLOY_URL" "$EXPECTED_COMMIT" "$SMOKE_STATUS" >> "$GITHUB_STEP_SUMMARY"
+          printf '### T12-6 · Smoke remoto\n\n- Rama desplegada: %s\n- Entorno: %s\n- Commit esperado: `%s`\n- Resultado: **%s**\n' "$DEPLOYMENT_BRANCH" "$DEPLOY_URL" "$EXPECTED_COMMIT" "$SMOKE_STATUS" >> "$GITHUB_STEP_SUMMARY"

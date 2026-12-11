@@ -146,6 +146,23 @@
   text-align: center; font-size: 16px; font-weight: 900;
 }
 
+/* US-77 T77-2: /mis-anuncios/:id/conversaciones. Un centro por fila en tarjeta blanca (como la cabecera de la
+   conversación): centro en negrita, resumen del último mensaje en una línea y fecha. Sin animaciones (#412). */
+.lista-conversaciones { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.fila-conversacion {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'centro fecha' 'resumen resumen';
+  gap: 4px 12px; padding: 14px 16px; border: 2px solid var(--s2-linea); border-radius: 18px;
+  background: var(--s2-superficie); color: var(--s2-tinta); text-decoration: none;
+}
+.fila-conversacion:hover { border-color: var(--s2-teal-500); }
+.fila-conversacion:focus-visible { outline: 3px solid var(--s2-foco); outline-offset: 2px; }
+.fila-conversacion-centro { grid-area: centro; overflow: hidden; font-size: 17px; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.fila-conversacion-resumen { grid-area: resumen; overflow: hidden; color: var(--s2-gris); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.fila-conversacion.sin-leer .fila-conversacion-resumen { color: var(--s2-tinta); font-weight: 800; }
+.fila-conversacion-fecha { grid-area: fecha; color: var(--s2-gris); font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; }
+/* Punto azul de «sin leer» (el mismo azul que «Recibido»); el texto para lectores de pantalla va aparte. */
+.punto-sin-leer { color: var(--s2-estado-recibido-punto); }
+
 @media (max-width: 640px) {
   .pagina.pagina-mensajes { padding-top: 12px; }
   .mensajes-titulo { font-size: 24px; }
@@ -155,6 +172,7 @@
   .mensajes-cabecera .mensajes-anuncio { flex-basis: 100%; padding: 10px 0 0; border-top: 2px solid var(--s2-linea-2); border-left: 0; }
   .mensaje-texto { max-width: 88%; }
   .pagina.pagina-conversacion { padding: 10px 0 12px; }
+  .fila-conversacion { grid-template-areas: 'centro' 'resumen' 'fecha'; grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
