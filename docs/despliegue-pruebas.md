@@ -7,14 +7,31 @@ smoke automático mediante #147. La conexión PostgreSQL con TLS está acreditad
 los logs del servidor. El flujo funcional de Auth se valida en las historias y en QA.
 
 El acuerdo del 4/11/2026 añade una rama desplegada para QA: **`story/...` → `dev` →
-`staging` → `main`**. Se conserva un único Web Service para web y API, el arranque
+`staging` → `main`**. Cada entorno conserva un único Web Service para web y API, el arranque
 en frío y **After CI Checks Pass**. La entrega del Sprint 1 en
 [#212](https://github.com/UB-ES-A4-2026/sportsplace/pull/212) y la configuración de
 [#213](https://github.com/UB-ES-A4-2026/sportsplace/pull/213) están integradas.
 `staging` ya existe, está protegida y es la rama guardada en Render. La configuración
-está activada; sigue pendiente acreditar la primera promoción real `dev` → `staging`
-con Auto-Deploy, smoke del mismo SHA y QA funcional. La
+está activada; la primera promoción y el smoke se registraron en #213 tras #258
+([run 42485463538](https://github.com/UB-ES-A4-2026/sportsplace/actions/runs/42485463538)). La
 [evidencia del 4/11](evidencias/staging-2026-11-04/README.md) separa esos resultados.
+
+## Producción y QA: ampliación #394
+
+| Rama | Entorno | URL del smoke |
+|---|---|---|
+| `staging` | QA | https://sportsplace-pruebas.onrender.com |
+| `main` | Producción | https://sportsplace.onrender.com |
+
+Un push a cualquiera de las dos ramas ejecuta un dispatcher corto. Pasa el SHA completo y `deployment_branch` al runner conservado **`chore/T12-6-smoke-produccion`**, que debe apuntar a otro SHA. La rama auxiliar anterior se conserva y no se modifica. El workflow sigue presente en `dev`, la rama por defecto, para aceptar `workflow_dispatch`.
+
+El runner solo admite las dos ramas de la tabla y elige su URL desde una lista cerrada; no acepta una URL arbitraria. Primero valida SHA y rama, después descarga el commit objetivo. Espera hasta 30 minutos por ese mismo SHA en `/api/health`, ejecuta `deploy:check` contra la URL correspondiente y vuelve a comprobar estado, servicio y SHA al terminar. El resumen guarda rama, URL, SHA y resultado, también cuando falla. La espera completa tiene un límite de 35 minutos.
+
+Así el job que espera no se asocia al commit cuyo CI necesita Render para desplegar: se evita el ciclo «Render espera al smoke, smoke espera a Render». `actions: write` se limita al dispatcher; el runner solo tiene `contents: read`. No utiliza credenciales de Render ni de Supabase. Si Render omite un commit intermedio, su smoke no se da por correcto aunque una versión posterior esté sana.
+
+Para un reintento manual: Actions → Smoke Render (T12-6) → Run workflow; seleccionar la rama auxiliar, `deployment_branch` (`main` o `staging`) y el SHA completo de esa rama desplegada. Un reintento manual sirve para diagnosticar; **no acredita el disparador automático**.
+
+Activación de #394: integrar la PR en `dev` con revisión y CI verde, promoverla mediante el flujo acordado a las ramas desplegadas y adjuntar a #394 los dos dispatchers por push y sus respectivos smokes verdes. Conservar todas las ramas. Hasta que haya esa evidencia, #394 permanece abierta; los resultados locales o manuales no se presentan como un cierre.
 
 ## Transición de dev a staging
 
@@ -30,7 +47,7 @@ Carlos coordina los siguientes pasos, conservando la evidencia de cada uno:
 - [x] Copiar la protección de `dev` en la interfaz de GitHub: Carlos confirmó las opciones de revisión y los cuatro checks obligatorios se contrastaron mediante la API pública.
 - [x] Guardar en Render **Branch: staging** y **Auto-Deploy: After CI Checks Pass**, y verificar ambos valores tras recargar Settings.
 - [x] Comprobar el despliegue iniciado por el cambio de rama y verificar el SHA esperado con `deploy:wait` y `deploy:check` remoto correcto.
-- [ ] Promover un cambio real mediante PR `dev` → `staging` y registrar sus cinco jobs del CI correctos, el **Auto-Deploy causado por ese push** y el smoke remoto del mismo SHA completo en verde.
+- [x] Promover un cambio real mediante PR `dev` → `staging`: #258 y smoke 42485463538, con evidencia en #213.
 - [ ] Registrar QA funcional de esa versión publicada antes de promoverla a `main`.
 
 Los checks obligatorios de `dev` y `staging` son **Backend (lint y
@@ -43,8 +60,7 @@ actualizada, resolución de conversaciones y prohibición de bypass; el resto de
 opciones desactivado. La API pública acredita protección y checks, no expone toda
 la configuración de revisión.
 
-La configuración de `staging` está activa. La lista conserva pendiente la primera
-promoción real con Auto-Deploy y QA, que no debe confundirse con el despliegue
+La configuración de `staging` está activa. La promoción real posterior no debe confundirse con el despliegue
 iniciado al cambiar la rama del servicio. El cambio de rama no aplica migraciones
 ni crea otra base de datos: siguen vigentes los procedimientos de Supabase.
 
@@ -225,8 +241,8 @@ requeridos se hayan ejecutado correctamente en GitHub.
 Se utiliza la integración nativa de GitHub con Render. Las variables privadas se
 guardan en Render, sin duplicarlas en GitHub para esta integración. Si otra
 automatización futura necesitase credenciales, se guardarían como secrets, nunca
-en el YAML. Tras la transición, solo se despliega `staging`; `dev` conserva la
-integración y `main` la entrega aprobada. Las historias y ramas de tarea no se
+en el YAML. El servicio de QA despliega `staging` y el de producción `main`; `dev` conserva la
+integración. Las historias y ramas de tarea no se
 despliegan en este servicio.
 
 El job **Imagen de despliegue (T12-6)** de [CI](../.github/workflows/ci.yml) construye
@@ -234,23 +250,22 @@ y comprueba esta imagen en cada PR y push a `main`, `dev` o `staging`. Es una va
 no publica un servicio ni equivale a un despliegue remoto. Los otros jobs de CI y
 E2E conservan su función.
 
-### Smoke automático de cada push a staging
+### Funcionamiento del smoke en staging y main
 
 [`.github/workflows/smoke-render.yml`](../.github/workflows/smoke-render.yml) tiene
 dos ejecuciones para evitar una dependencia circular con **After CI Checks Pass**:
 
-1. Cada push a `staging` ejecuta el dispatcher **Programar smoke de staging**. Usa el `GITHUB_TOKEN`
+1. Cada push a `staging` o `main` ejecuta el dispatcher **Programar smoke de la rama**. Usa el `GITHUB_TOKEN`
    temporal del job, con `actions: write`, para lanzar `workflow_dispatch` del
-   mismo workflow sobre la rama conservada `chore/T12-6-smoke-render-automatico`,
-   pasando el SHA completo del push como `expected_sha`. Después termina.
+   mismo workflow sobre la rama conservada `chore/T12-6-smoke-produccion`,
+   pasando `expected_sha` y `deployment_branch`. Después termina.
 2. **Esperar commit y comprobar Render** se ejecuta sobre el SHA de esa rama
-   auxiliar, con `contents: read`. Descarga el commit objetivo de `staging`, espera
+   auxiliar, con `contents: read`. Descarga el commit objetivo de la rama indicada, espera
    hasta **30 minutos desde el inicio de la espera** (incluye el tiempo de CI,
    construcción y arranque en frío) y exige `status: ok`, `service: sportsplace-api`
    y `commit` exactamente igual al SHA esperado en `/api/health`. Consulta cada
    10 segundos, con 10 segundos de máximo por petición y sin seguir redirecciones.
-3. Solo entonces ejecuta `npm --prefix tools run deploy:check --
-   https://sportsplace-pruebas.onrender.com` y vuelve a comprobar el SHA al terminar.
+3. Solo entonces ejecuta `npm --prefix tools run deploy:check` contra la URL de esa rama y vuelve a comprobar el SHA al terminar.
    Si la espera, el smoke o la comprobación final fallan, la ejecución queda roja.
    El resumen de Actions guarda la URL, el SHA esperado y el resultado. El job
    completo tiene un límite de 35 minutos.
@@ -261,18 +276,15 @@ Render lo publicara mientras el smoke espera su publicación. El dispatcher fall
 si la rama auxiliar falta o apunta al propio SHA que se va a desplegar, antes de crear ese ciclo.
 No necesita claves de Render, credenciales de Supabase ni dependencias npm.
 
-**Conservar `chore/T12-6-smoke-render-automatico`** después de fusionar la PR. Se usa
-como ref del runner y ya está incluida en la regla del equipo de conservar ramas.
-El runner se mantiene en `3572138766c4bb2a1ddb289249aa9dd5950e545b`: recibe
-`expected_sha` y descarga ese commit, por lo que también admite el objetivo de
-`staging` sin modificar la rama auxiliar. Algunas etiquetas de su YAML conservado
-todavía mencionan `dev`; la versión comprobada es el SHA objetivo del nombre y del
-resumen del run, no el `head_sha` de esa rama auxiliar.
+**Conservar `chore/T12-6-smoke-produccion`** como ref del nuevo runner. La rama anterior
+`chore/T12-6-smoke-render-automatico` se conserva en su versión histórica y no recibe cambios.
+La versión comprobada es el SHA objetivo del nombre y del resumen del run, no el
+`head_sha` de la rama auxiliar.
 
-Render debe desplegar únicamente `staging`. Si se cambia la ref del runner,
+Cada servicio debe desplegar su rama (`staging` para QA, `main` para producción). Si se cambia la ref del runner,
 actualizar `SMOKE_RUNNER_REF` y mantenerla en un SHA distinto del commit desplegable.
 El workflow debe seguir presente en la rama por defecto `dev` para poder recibir
-`workflow_dispatch`, y su disparador de push debe estar integrado en `staging`.
+`workflow_dispatch`, y su disparador de push debe estar integrado en `staging` y `main`.
 No dejar simultáneamente un smoke por push a `dev` contra esta misma URL: ese commit
 ya no se despliega y la espera fallaría aunque el servicio estuviera sano.
 
@@ -280,8 +292,8 @@ Si hay pushes muy seguidos y Render omite una versión intermedia, el smoke de e
 versión agotará el plazo y fallará: una versión posterior no se registra como éxito
 del commit anterior. Si falla el CI, Render no despliega y la espera tampoco podrá
 dar un resultado correcto. Un reintento manual desde **Actions → Smoke Render
-(T12-6) → Run workflow** debe elegir la rama auxiliar e indicar el SHA completo de
-`staging` que se quiere comprobar; no sustituye la evidencia del disparador automático.
+(T12-6) → Run workflow** debe elegir la rama auxiliar, `deployment_branch` y el SHA completo
+que se quiere comprobar; no sustituye la evidencia del disparador automático.
 
 ### Reproducir la comprobación remota
 
