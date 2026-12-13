@@ -454,7 +454,19 @@ export function createPedidosRepository(database, { urlFoto = () => null, ahora 
               [encontrado.anuncio_id, fila.unidades],
             );
           }
-          return aDetalle((await client.query(SELECT_DETALLE, [usuarioId, id])).rows);
+          const cancelado = aDetalle((await client.query(SELECT_DETALLE, [usuarioId, id])).rows);
+          // US-83 CA1: pedido_cancelado → al otro centro; el texto nombra al que cancela.
+          const [quienCancela, otro] = papel === 'comprador'
+            ? [cancelado.comprador, cancelado.vendedor]
+            : [cancelado.vendedor, cancelado.comprador];
+          await avisar(client, {
+            destinatario: otro,
+            autor: quienCancela,
+            plantilla: PLANTILLAS_PEDIDO.pedidoCancelado({
+              pedidoId: cancelado.id, centro: quienCancela.nombre, titulo: cancelado.anuncio.titulo,
+            }),
+          });
+          return cancelado;
         });
       } catch (error) {
         if (error instanceof ApiError) throw error;
