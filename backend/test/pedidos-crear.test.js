@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPedidosRepository } from '../src/repositories/pedidos.js';
-import { postJson, startApi, usuarioConfirmado } from './helpers.js';
+import { filaAviso, postJson, startApi, usuarioConfirmado } from './helpers.js';
 
 const ANUNCIO = 'a0000000-0000-4000-8000-000000000001';
 const PEDIDO = 'b0000000-0000-4000-8000-000000000002';
@@ -69,7 +69,7 @@ async function comprobarError(respuesta, status, code, details) {
 }
 
 test('US-32 CA11, CA12 y CA26: crea un pendiente con el comprador del token y los datos del anuncio', async (t) => {
-  const { url, consultas } = await escenario(t, [anuncio], [{ id: PEDIDO }], [detallePedido()]);
+  const { url, consultas } = await escenario(t, [anuncio], [{ id: PEDIDO }], [detallePedido()], [filaAviso]);
   const respuesta = await postJson(url, {
     ...datos, comprador_centro_id: VENDEDOR, precio_unitario_centimos: 1, total_centimos: 4,
     estado: 'aceptado', direccion_envio: { dato_que_no_debe_guardarse: true },
@@ -83,7 +83,7 @@ test('US-32 CA11, CA12 y CA26: crea un pendiente con el comprador del token y lo
   assert.equal(pedido.total_centimos, 3400);
   assert.equal(pedido.anuncio.unidades_disponibles, 12);
   assert.deepEqual(pedido.entrega, { metodo: 'recogida', direccion_envio: null, direccion_recogida: null });
-  assert.equal(consultas.length, 3);
+  assert.equal(consultas.length, 4); // la cuarta es el aviso al vendedor (US-83)
   assert.deepEqual(consultas[0].valores, [usuarioConfirmado.id, ANUNCIO]);
   assert.match(consultas[0].sql, /FOR UPDATE OF a$/);
   assert.deepEqual(consultas[1].valores, [
@@ -165,7 +165,7 @@ test('US-40 CA13 y CA19: guarda la dirección normalizada y la devuelve en entre
   const normalizada = { ...direccion, telefono_contacto: '612345678', piso_puerta: null, indicaciones: null };
   const { url, consultas } = await escenario(t, [anuncio], [{ id: PEDIDO }], [
     detallePedido({ metodo_entrega: 'envio', direccion_envio: normalizada }),
-  ]);
+  ], [filaAviso]);
   const respuesta = await postJson(url, { ...datos, metodo_entrega: 'envio', direccion_envio: direccion }, cabecera);
   assert.equal(respuesta.status, 201);
   const { pedido } = await respuesta.json();

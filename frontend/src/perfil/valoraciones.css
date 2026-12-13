@@ -1,0 +1,64 @@
+/* US-45 (T45-2): valoraciones de un centro y su resumen, con los tokens del diseño con vida (#361). */
+
+/* Estrellas: el contorno gris y, encima, la estrella rellena recortada al ancho de su relleno (CA6). */
+.estrellas { display: inline-flex; flex: none; gap: 2px; vertical-align: middle; }
+.estrella { position: relative; display: inline-block; flex: none; color: var(--s2-naranja-500); }
+.estrella-fondo { display: block; color: var(--s2-linea); }
+.estrella-relleno { position: absolute; inset: 0 auto 0 0; display: block; overflow: hidden; white-space: nowrap; }
+.estrella-relleno svg { display: block; }
+
+/* /centros/:id#valoraciones: un bloque más de la columna de la izquierda, como «Sobre nosotros» y «Contacto». */
+.valoraciones { scroll-margin-top: calc(var(--cabecera-alto, 83px) + 16px); }
+.valoraciones p { margin: 0; }
+
+/* Resumen: «4,3» grande, las estrellas y «12 valoraciones». */
+.valoraciones-resumen { display: flex; align-items: center; gap: 14px; }
+.valoraciones-media { color: var(--s2-tinta); font-size: 44px; font-weight: 900; line-height: 1; font-variant-numeric: tabular-nums; }
+.valoraciones-resumen-texto { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.valoraciones-total { color: var(--s2-gris); font-size: 15px; font-weight: 800; }
+
+/* Reparto: «5 ★ · 7» y una barra proporcional. */
+.valoraciones-reparto { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.valoraciones-reparto li { display: grid; grid-template-columns: 4.6em minmax(0, 1fr); align-items: center; gap: 10px; }
+.valoraciones-reparto-texto { color: var(--s2-tinta); font-size: 14px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.valoraciones-barra { display: block; height: 10px; overflow: hidden; border-radius: 999px; background: var(--s2-linea-2); }
+.valoraciones-barra span { display: block; height: 100%; border-radius: inherit; background: var(--s2-naranja-500); }
+
+/* Lista: cada valoración en una caja con el autor (enlace), «como comprador», la fecha, las estrellas y el comentario. */
+.valoraciones-lista { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; }
+.valoracion {
+  display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: var(--s2-borde) solid var(--s2-linea-2);
+  border-radius: var(--s2-radio); background: var(--s2-fondo);
+}
+.valoracion-cabecera { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.valoracion-meta { color: var(--s2-gris); font-size: 14px; font-weight: 700; }
+.valoracion-autor { min-width: 0; color: var(--s2-tinta); font-size: 16px; font-weight: 900; overflow-wrap: anywhere; }
+.pagina .valoracion-autor a { color: var(--s2-teal-800); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.pagina .valoracion-autor a:hover { color: var(--s2-teal-900); }
+.valoracion-autor-eliminado { color: var(--s2-gris); }
+.valoracion-fecha { font-variant-numeric: tabular-nums; }
+/* CA9: texto plano con sus saltos de línea. */
+.valoracion-comentario { color: var(--s2-tinta); font-size: 16px; font-weight: 600; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.valoracion-sin-comentario { color: var(--s2-gris); font-size: 15px; font-style: italic; font-weight: 600; }
+.valoracion-respuesta { margin-top: 2px; padding: 8px 12px; border-left: 4px solid var(--s2-teal-700); border-radius: 0 var(--s2-radio-s) var(--s2-radio-s) 0; background: var(--s2-superficie); }
+.valoracion-respuesta-titulo { color: var(--s2-teal-800); font-size: 14px; font-weight: 900; }
+
+.valoraciones-sin { padding: 12px 14px; border-radius: var(--s2-radio); background: var(--s2-fondo); }
+.valoraciones-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.valoraciones-error p { display: flex; align-items: center; gap: 8px; color: var(--s2-tinta); font-size: 16px; font-weight: 800; }
+.valoraciones-error .s2-boton, .valoraciones-paginacion .s2-boton { margin-top: 0; }
+/* En la columna estrecha no caben «Anterior», «Página 2 de 2» y «Siguiente» en una fila: el texto arriba y los dos
+   botones debajo, uno a cada lado. */
+.valoraciones-paginacion { justify-content: space-between; gap: 8px; margin-top: 2px; font-size: 14px; }
+.valoraciones-paginacion > span { order: -1; flex-basis: 100%; text-align: center; }
+.valoraciones-paginacion .s2-boton { min-height: var(--s2-toque); padding: 0 12px; font-size: 15px; }
+
+/* /anuncios/:id: «★ 4,3 (12 valoraciones)» en «Ofrecido por», o «Sin valoraciones» en gris. */
+.detalle-centro-valoraciones { margin: 0; font-size: 14px; font-weight: 800; }
+.pagina .detalle-centro-valoraciones a {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--s2-tinta); text-decoration: underline;
+  text-decoration-thickness: 2px; text-underline-offset: 3px;
+}
+.pagina .detalle-centro-valoraciones a:hover { color: var(--s2-teal-800); }
+.detalle-centro-valoraciones-estrella { color: var(--s2-naranja-500); }
+.detalle-centro-sin-valoraciones { color: var(--s2-gris); }

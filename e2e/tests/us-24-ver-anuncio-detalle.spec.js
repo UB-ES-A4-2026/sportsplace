@@ -374,7 +374,9 @@ test('US-24 · API · CA12 y CA15 · formato del detalle sin datos privados', as
   expect(cuerpo.distancia_km === null || typeof cuerpo.distancia_km === 'number').toBe(true);
 
   // CA15: del centro solo id, nombre y localidad.
-  expect(cuerpo.centro).toEqual({ id: centros.a.id, nombre: centros.a.nombre, localidad: centros.a.localidad });
+  // US-45 CA13 amplía el centro del detalle, manteniendo su proyección pública.
+  expect(cuerpo.centro).toEqual({ id: centros.a.id, nombre: centros.a.nombre, localidad: centros.a.localidad,
+    valoracion_media: null, total_valoraciones: 0 });
 
   // CA12: fotos solo con url, orden y es_principal; la principal (orden 3) primero y luego por orden.
   expect(cuerpo.fotos.map((foto) => Object.keys(foto).sort())).toEqual(Array(3).fill(['es_principal', 'orden', 'url']));
