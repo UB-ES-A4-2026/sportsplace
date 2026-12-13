@@ -222,6 +222,48 @@ test('US-83 CA5: rechazar un pedido que ya no está pendiente → 409 y ningún 
   assert.deepEqual(avisos(database.log), []);
 });
 
+// --- Cancelar (US-39) ---------------------------------------------------------
+
+const filaParaCancelar = (centroId, estado = 'pendiente') => ({
+  estado, unidades: 4, comprador_centro_id: GRACIA, vendedor_centro_id: MONTJUIC,
+  pagado_en: null, incidencia_abierta: null, centro_id: centroId,
+});
+
+test('US-83 CA1 y CA3 · E2E-3: si cancela el comprador, avisa al vendedor con su nombre', async () => {
+  const database = fakeDatabase([
+    [{ anuncio_id: ANUNCIO }], [{ estado: 'activo' }], [filaParaCancelar(GRACIA)], actualizado,
+    detalle({ estado: 'cancelado', cerrado_por: 'comprador' }, GRACIA), [filaAviso],
+  ]);
+  await createPedidosRepository(database).cancelar(USUARIO_COMPRADOR, PEDIDO, { motivo_codigo: 'otra_opcion', motivo_texto: null });
+  assert.deepEqual(avisos(database.log), [[
+    MONTJUIC, 'pedido_cancelado', `Club Bàsquet Gràcia ha cancelado el pedido de «${TITULO}».`, ENLACE, PEDIDO,
+  ]]);
+});
+
+test('US-83 CA1 y CA3: si cancela el vendedor un aceptado, avisa al comprador con el nombre del vendedor', async () => {
+  const database = fakeDatabase([
+    [{ anuncio_id: ANUNCIO }], [{ estado: 'reservado' }], [filaParaCancelar(MONTJUIC, 'aceptado')], actualizado, actualizado,
+    detalle({ estado: 'cancelado', cerrado_por: 'vendedor' }), [filaAviso],
+  ]);
+  await createPedidosRepository(database).cancelar(USUARIO_VENDEDOR, PEDIDO, {
+    motivo_codigo: 'sin_acuerdo_entrega', motivo_texto: null,
+  });
+  assert.deepEqual(avisos(database.log), [[
+    GRACIA, 'pedido_cancelado', `Polideportivo Montjuïc Sport ha cancelado el pedido de «${TITULO}».`, ENLACE, PEDIDO,
+  ]]);
+});
+
+test('US-83 CA5: cancelar un pedido ya cancelado → 409 y ningún aviso', async () => {
+  const database = fakeDatabase([
+    [{ anuncio_id: ANUNCIO }], [{ estado: 'activo' }], [filaParaCancelar(GRACIA, 'cancelado')],
+  ]);
+  await rechaza(
+    createPedidosRepository(database).cancelar(USUARIO_COMPRADOR, PEDIDO, { motivo_codigo: 'otra_opcion', motivo_texto: null }),
+    409, 'TRANSICION_NO_PERMITIDA',
+  );
+  assert.deepEqual(avisos(database.log), []);
+});
+
 // --- Recibir (US-42) y marcar como cobrado (US-80) ----------------------------
 
 test('US-83 CA1, CA2 y CA3 · E2E-2: confirmar la recepción avisa solo al vendedor con pedido_recibido', async () => {
