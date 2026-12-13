@@ -4,11 +4,14 @@ import {
   cambiarReservaOEntrega,
   crearAnuncio,
   editarAnuncio,
+  guardarFavorito,
   listarCatalogo,
+  listarFavoritos,
   listarMisAnuncios,
   obtenerAnuncio,
   obtenerAnuncioDelCatalogo,
   pausarAnuncio,
+  quitarFavorito,
   reactivarAnuncio,
   retirarAnuncio,
 } from './anuncios.js';
@@ -222,5 +225,47 @@ describe('obtenerAnuncioDelCatalogo (US-24 CA12)', () => {
 
     assert.deepEqual(llamadas, [{ ruta: '/catalogo/a%20b', opciones: { signal: controlador.signal } }]);
     assert.equal(resultado, respuesta);
+  });
+});
+
+describe('favoritos (US-25 CA13 y CA15)', () => {
+  function registrar(respuesta = null) {
+    const llamadas = [];
+    const llamarApi = async (ruta, opciones) => {
+      llamadas.push({ ruta, opciones });
+      return respuesta;
+    };
+    return { llamadas, llamarApi };
+  }
+
+  test('guardarFavorito hace PUT /favoritos/:id con el id codificado', async () => {
+    const { llamadas, llamarApi } = registrar();
+    assert.equal(await guardarFavorito('a b', llamarApi), undefined);
+    assert.deepEqual(llamadas, [{ ruta: '/favoritos/a%20b', opciones: { method: 'PUT' } }]);
+  });
+
+  test('quitarFavorito hace DELETE /favoritos/:id', async () => {
+    const { llamadas, llamarApi } = registrar();
+    await quitarFavorito('6b1f0c1e', llamarApi);
+    assert.deepEqual(llamadas, [{ ruta: '/favoritos/6b1f0c1e', opciones: { method: 'DELETE' } }]);
+  });
+
+  test('un fallo de la API llega a quien llama, para deshacer el cambio (CA2)', async () => {
+    const fallo = new Error('red');
+    await assert.rejects(guardarFavorito('x', async () => { throw fallo; }), fallo);
+    await assert.rejects(quitarFavorito('x', async () => { throw fallo; }), fallo);
+  });
+
+  test('listarFavoritos pide la página 1 sin parámetro y las demás con ?pagina=N, con la señal', async () => {
+    const respuesta = { anuncios: [], pagina: 1, por_pagina: 20, total: 0, total_paginas: 0 };
+    const { llamadas, llamarApi } = registrar(respuesta);
+    const control = new AbortController();
+
+    assert.deepEqual(await listarFavoritos(1, { signal: control.signal }, llamarApi), respuesta);
+    await listarFavoritos(3, {}, llamarApi);
+    await listarFavoritos(2, undefined, llamarApi);
+
+    assert.deepEqual(llamadas.map(({ ruta }) => ruta), ['/favoritos', '/favoritos?pagina=3', '/favoritos?pagina=2']);
+    assert.equal(llamadas[0].opciones.signal, control.signal);
   });
 });
