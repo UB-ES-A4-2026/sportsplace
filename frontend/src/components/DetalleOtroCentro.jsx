@@ -22,6 +22,7 @@ import { llevaCorazon } from '../favoritos/favoritos.js';
 import BotonEscribirAlCentro from './BotonEscribirAlCentro.jsx';
 import BotonFavorito from './BotonFavorito.jsx';
 import GaleriaDetalle from './GaleriaDetalle.jsx';
+import ResumenValoraciones from './ResumenValoraciones.jsx';
 
 // US-24 T24-2: vista de un anuncio de otro centro en /anuncios/:id (respuesta de GET /api/catalogo/:id).
 // Diseño con vida (#361, mockup «Anuncio» de Lucía): «← Volver al catálogo» como botón blanco y una tarjeta blanca con
@@ -108,6 +109,8 @@ export default function DetalleOtroCentro({ anuncio }) {
                     ? <Link to={enlaceAlCentro(anuncio.centro)}>{anuncio.centro.nombre}</Link>
                     : anuncio.centro?.nombre}
                 </p>
+                {/* US-45: junto al nombre, «★ 4,3 (12 valoraciones)» o «Sin valoraciones». */}
+                <ResumenValoraciones centro={anuncio.centro} />
                 <p className="detalle-centro-datos">
                   {anuncio.centro?.localidad}
                   {distancia && <> · {distancia}</>}

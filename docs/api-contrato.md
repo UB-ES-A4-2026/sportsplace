@@ -18,6 +18,8 @@ El frontend **solo habla con nuestra API** (`/api/...`). No llama a Supabase Aut
 
 ## Convenciones
 
+T45-1 (US-45) añade `GET /api/centros/:id/valoraciones?pagina=n` y el resumen en el detalle del catálogo; el contrato se detalla en la sección US-45 al final.
+
 - Todas las rutas empiezan por `/api`. En desarrollo, Vite redirige `/api` al servidor.
 - Peticiones y respuestas en JSON (`Content-Type: application/json`). Excepción: `POST /api/anuncios` recibe `multipart/form-data` (US-13); su respuesta sigue siendo JSON.
 - Las rutas privadas necesitan la cabecera `Authorization: Bearer <access_token>`.
@@ -178,6 +180,7 @@ la revisión del esquema y la coordinación establecidas en el README.
 | `POST /api/pedidos/:id/cancelar` | US-39 | Sí (email confirmado) | Marta |
 | `POST /api/pedidos/:id/aceptar` | US-33, US-34 | Sí (email confirmado) | Carlos |
 | `POST /api/pedidos/:id/rechazar` | US-79 | Sí (email confirmado) | Carlos |
+| `POST /api/pedidos/:id/valoracion` | US-44 | Sí (email confirmado) | Carlos |
 | `GET /api/anuncios/:id/conversacion` | US-28 | Sí (email confirmado) | Alex |
 | `POST /api/conversaciones` | US-28 | Sí (email confirmado) | Alex |
 | `GET /api/conversaciones` | US-65 | Sí (email confirmado) | Carlos |
@@ -773,6 +776,42 @@ Privada: `requireAuth` + `requireEmailConfirmado`. Detalle de un pedido del que 
 - `401 NO_AUTENTICADO`, `403 EMAIL_NO_CONFIRMADO`, `503 BASE_DATOS_NO_DISPONIBLE`.
 - `/api/pedidos/:id` admite `GET`; con otro método, `405` con `Allow: GET`.
 
+### Valoraciones de un pedido recibido (US-44, T44-1)
+
+`POST /api/pedidos/:id/valoracion`, con sesión y email confirmado:
+
+```json
+{ "puntuacion": 4, "comentario": "Material en buen estado." }
+```
+
+Devuelve `201 { "valoracion": { "id", "pedido_id", "puntuacion", "comentario", "rol_autor", "centro_autor": { "id", "nombre" }, "centro_valorado": { "id", "nombre" }, "creada_en" } }`. Los identificadores y el papel se obtienen del pedido y de la sesión, nunca del cuerpo. `creada_en` es ISO 8601; no se devuelve `autor_usuario_id`.
+
+- Solo comprador y vendedor pueden valorar a la otra parte, una vez cada uno por pedido, y solo en estado `recibido`.
+- `puntuacion` es un entero JSON de 1 a 5. Ausente, `0`, `6`, `4.5` o un texto → `400 DATOS_INVALIDOS`, `details.puntuacion`: «Elige de 1 a 5 estrellas.».
+- `comentario` es opcional; se recortan sus extremos y el vacío se guarda como `null`. Máximo 500 caracteres Unicode (500 se acepta); 501 → `400 DATOS_INVALIDOS`, `details.comentario`: «El comentario no puede superar los 500 caracteres.». Se conserva como texto plano, incluidos saltos y signos HTML; un valor no textual o U+0000 se rechaza con `400 DATOS_INVALIDOS`.
+- Plazo: fecha de Madrid de `recibido_en` + 30 días naturales, incluido todo ese último día. No se calcula sumando 720 horas: se conserva el calendario al cruzar el horario de verano/invierno.
+- Éxito visible inmediatamente. No existen edición ni borrado; otros métodos en esta ruta → `405 METODO_NO_PERMITIDO`, `Allow: POST`.
+
+Orden de errores (CA13): autenticación → pedido visible → datos → estado → plazo → duplicado:
+
+| Situación | HTTP / code | Mensaje |
+|---|---|---|
+| Sin sesión válida | `401 NO_AUTENTICADO` | Contrato de autenticación |
+| Email sin confirmar | `403 EMAIL_NO_CONFIRMADO` | Contrato de confirmación |
+| UUID incorrecto, pedido inexistente o de terceros | `404 NO_ENCONTRADO` | «Pedido no encontrado.» |
+| Datos incorrectos | `400 DATOS_INVALIDOS` | `details` del campo |
+| Estado distinto de recibido | `409 PEDIDO_NO_VALORABLE` | «Solo puedes valorar pedidos recibidos.» |
+| Fecha de Madrid posterior al último día | `409 PLAZO_VALORACION_TERMINADO` | «El plazo para valorar este pedido ha terminado.» |
+| El centro ya valoró, incluido un choque concurrente del UNIQUE | `409 VALORACION_YA_EXISTE` | «Ya has valorado este pedido.» |
+
+Los fallos de conexión/consulta mantienen `503 BASE_DATOS_NO_DISPONIBLE`; una integridad inesperada da `500 ERROR_INTERNO`, sin detalles privados. `CENTRO_ELIMINADO` depende de US-11 y no se implementa en este corte.
+
+`GET /api/pedidos/:id` añade `mi_valoracion` y `valoracion_recibida` (cada una objeto `valoracion` o `null`), `puedo_valorar` y `valorable_hasta` (`aaaa-mm-dd` de Madrid, `null` con otro estado). Cada fila de `GET /api/pedidos` añade `puedo_valorar`: estado recibido, dentro de plazo y sin valoración propia.
+
+Migración `20261204150000_crear_valoraciones.sql`: FKs a pedido/centros/usuario, `UNIQUE (pedido_id, centro_autor_id)`, checks de papel, puntuación, longitud y centros distintos, índice `(centro_valorado_id, creada_en DESC)` y RLS denegada a clientes directos. El backend usa su conexión privada con TLS.
+
+Verificación: unitarios de validación y calendario (`valoraciones-validacion`, `valoraciones-plazo`), API y repositorio en `backend/test`; esquema en `supabase/tests/valoraciones.sql`. `npm --prefix backend run test:valoraciones:sql` comprueba HTTP y PostgreSQL real en el entorno local aislado y fuerza CA14 con un INSERT sin confirmar y `pg_blocking_pids`, antes del COMMIT. Se ejecuta también en el job E2E tras preparar la base local. Nunca usa el `.env` compartido.
+
 ### `POST /api/pedidos/:id/aceptar`: reserva de unidades (US-33, US-34)
 
 Privada con sesión y email confirmado. Sin cuerpo. El vendedor recibe `200 { "pedido": pedido }` con `estado: "aceptado"` y `respondido_en`. La ruta usa `aceptarPedido` (`backend/src/repositories/aceptar-pedido.js`, T33-3). La transacción bloquea primero el anuncio (`SELECT ... FOR UPDATE`) y después el pedido, y vuelve a leer el pedido con los dos bloqueados:
@@ -1250,3 +1289,31 @@ La migración [20261112130000_pedidos_pagado_recibido.sql](../supabase/migration
 `pedidos_pagado_solo_venta` (`pagado_en` solo en ventas, US-80 CA8) y
 `pedidos_recibido_con_fecha` (`estado <> 'recibido' OR recibido_en IS NOT NULL`,
 US-42 CA13). Pruebas: [supabase/tests/pedidos_pagado_recibido.sql](../supabase/tests/pedidos_pagado_recibido.sql).
+
+## US-45 · Valoraciones públicas de un centro (T45-1)
+
+`GET /api/centros/:id/valoraciones?pagina=n` exige sesión y email confirmado. Cualquier centro confirmado puede consultar cualquier centro, incluido el propio.
+
+```json
+{
+  "resumen": { "media": 4.3, "total": 12, "reparto": { "1": 0, "2": 0, "3": 0, "4": 8, "5": 4 } },
+  "valoraciones": [{ "id": "uuid", "puntuacion": 4, "comentario": "Material en buen estado.", "rol_autor": "comprador", "centro_autor": { "id": "uuid", "nombre": "Club", "eliminado": false }, "creada_en": "2026-12-01T10:00:00+00:00", "respuesta": null }],
+  "pagina": 1, "por_pagina": 10, "total": 12
+}
+```
+
+La media cuenta todas las valoraciones recibidas por ese centro, en ambos papeles. Se calcula en PostgreSQL con `ROUND(AVG(puntuacion)::numeric, 1)`: 4,25 → 4,3; 4,24 → 4,2; 13/3 → 4,3; 5 → número 5 (la web muestra «5,0»). Sin valoraciones: `media: null`, total 0, las cinco cuentas a 0 y lista vacía. El resumen y la página se leen en una sentencia y conservan el mismo snapshot.
+
+Orden: `creada_en DESC, id ASC`. Página de 10; por defecto 1. Una página fuera de rango devuelve lista vacía y el mismo resumen. Solo se aceptan dígitos, entero positivo y OFFSET representable. `eliminado` es false y `respuesta` null hasta US-11/US-46. Los comentarios se devuelven como texto plano con sus saltos de línea. Nunca se devuelven `autor_usuario_id` ni `pedido_id`.
+
+| HTTP | code | Situación |
+|---|---|---|
+| 400 | DATOS_INVALIDOS | Página inválida; `details.pagina`: «La página debe ser un número mayor que 0.» |
+| 401 | NO_AUTENTICADO | Sin sesión o token inválido. |
+| 403 | EMAIL_NO_CONFIRMADO | Email pendiente de confirmar. |
+| 404 | NO_ENCONTRADO | Centro inexistente o id no UUID. |
+| 503 | BASE_DATOS_NO_DISPONIBLE | Fallo al consultar PostgreSQL. |
+
+`GET /api/catalogo/:id` añade dentro de `centro` los campos `valoracion_media` (número o null) y `total_valoraciones` (entero). Conserva `es_favorito` de US-25. Las tarjetas de `GET /api/catalogo` no cambian.
+
+Pruebas: `backend/test/valoraciones-centro.test.js` cubre rutas, errores, DTO y paginación. `npm --prefix backend run test:valoraciones-centro:sql` ejecuta la consulta real contra el Supabase local aislado y comprueba todos los redondeos de CA2, ambos papeles, páginas 10/2/vacía, reparto, privacidad y detalle con favoritos; está incluido en el job E2E del CI. Depende de la tabla y la migración canónica de T44-1; no añade otra versión del mismo esquema.
