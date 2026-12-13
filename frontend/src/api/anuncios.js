@@ -68,3 +68,21 @@ export async function editarAnuncio(id, formulario, llamarApi = api) {
 export async function obtenerAnuncioDelCatalogo(id, { signal } = {}, llamarApi = api) {
   return llamarApi(`/catalogo/${encodeURIComponent(id)}`, { signal });
 }
+
+// US-25 CA13: PUT /api/favoritos/:anuncio_id guarda el anuncio en los favoritos del centro → 204 (idempotente).
+// Errores: 404 NO_ENCONTRADO (no visible en el catálogo), 400 ANUNCIO_PROPIO y 409 LIMITE_FAVORITOS (CA14).
+// Va aquí y no en `api/favoritos.js` por lo mismo que `listarCatalogo`: el módulo no debe parecerse a la ruta de la API.
+export async function guardarFavorito(anuncioId, llamarApi = api) {
+  await llamarApi(`/favoritos/${encodeURIComponent(anuncioId)}`, { method: 'PUT' });
+}
+
+// US-25 CA13: DELETE /api/favoritos/:anuncio_id → 204, también si no estaba.
+export async function quitarFavorito(anuncioId, llamarApi = api) {
+  await llamarApi(`/favoritos/${encodeURIComponent(anuncioId)}`, { method: 'DELETE' });
+}
+
+// US-25 CA6 y CA15: GET /api/favoritos?pagina=N, del guardado más reciente al más antiguo, 20 por página. Responde
+// 200 { anuncios: [tarjeta + disponible], pagina, por_pagina, total, total_paginas }. La página 1 no se envía.
+export async function listarFavoritos(pagina, { signal } = {}, llamarApi = api) {
+  return llamarApi(pagina > 1 ? `/favoritos?pagina=${pagina}` : '/favoritos', { signal });
+}

@@ -186,6 +186,14 @@
   box-shadow: inset 0 0 0 2px var(--s2-peligro), 0 0 0 7px var(--s2-amarillo);
 }
 
+/* US-39 (#411): «Cancelar pedido», la última acción del panel, en su propia fila al final y a la derecha. */
+.pagina-pedido .pedido-acciones-cancelar {
+  display: flex; flex: 1 1 100%; justify-content: flex-end; padding-top: 10px;
+  border-top: 2px solid color-mix(in srgb, var(--pedido-borde) 60%, var(--s2-superficie));
+}
+.pedido-panel--decidir .pedido-acciones-cancelar { grid-column: 1 / -1; }
+.pagina-pedido .pedido-boton-cancelar { min-height: var(--s2-toque-l); padding: 0 22px; font-size: 17px; }
+
 /* Email y teléfono del otro centro (US-108 CA7): botones azul y verde, con pisada, a la derecha de la frase. */
 .pagina-pedido .pedido-contacto { display: flex; flex-wrap: wrap; gap: 10px; }
 .pagina-pedido .pedido-contacto-boton {
@@ -309,6 +317,7 @@
   .pedido-paso .pedido-paso-texto { font-size: 14px; }
   .pagina-pedido .pedido-recibir .pedido-acciones-cierre, .pagina-pedido .pedido-boton-recibir { width: 100%; }
   .pagina-pedido .pedido-cobro .pedido-acciones-cierre, .pagina-pedido .pedido-boton-cobrar { width: 100%; }
+  .pagina-pedido .pedido-boton-cancelar { width: 100%; }
 }
 @media (forced-colors: active) {
   .pedido-tramo--hecho::after, .pedido-tramo--mal::after, .pedido-tramo--futuro::after { background: CanvasText; }

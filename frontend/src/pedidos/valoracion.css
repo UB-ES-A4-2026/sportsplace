@@ -1,0 +1,48 @@
+/* US-44 (T44-2): tarjeta «Valoración» de /pedidos/:id, su diálogo y la etiqueta «Pendiente de valorar» de /pedidos.
+   Diseño con vida (#361): estrellas amarillas, tarjeta blanca como «Datos del pedido» y foco amarillo. */
+@import '../diseno/tokens.css';
+
+/* Estrellas: el amarillo de los tokens con borde oscuro para que se distingan también vacías (contraste ≥ 3:1). */
+.valoracion-estrella, .valoracion-fijas { --estrella: #d97706; }
+
+/* Diálogo: las cinco estrellas son botones de opción. El <input> ocupa toda la estrella (invisible, pero se puede
+   pulsar y enfocar) y el dibujo va debajo. */
+.dialogo-valoracion .valoracion-campo-estrellas { margin: 16px 0 0; padding: 0; border: 0; }
+.dialogo-valoracion legend { padding: 0; font-size: 16px; font-weight: 900; }
+.valoracion-estrellas { display: flex; gap: 6px; margin-top: 8px; }
+.valoracion-estrella {
+  position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: var(--s2-radio-s);
+  color: var(--s2-gris); cursor: pointer;
+}
+.valoracion-estrella input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.valoracion-estrella-llena { color: var(--estrella); }
+.valoracion-estrella:hover { background: var(--s2-aviso-50); }
+.valoracion-estrella:has(input:focus-visible) { outline: 3px solid var(--s2-tinta); outline-offset: 2px; box-shadow: 0 0 0 7px var(--s2-amarillo); }
+.valoracion-estrella:has(input:disabled) { cursor: default; opacity: 0.6; }
+.dialogo-valoracion .valoracion-campo-estrellas .campo-error { margin: 6px 0 0; }
+.dialogo .valoracion-nota { font-size: 15px; font-weight: 700; color: var(--s2-tinta-2); }
+.dialogo .valoracion-fallo {
+  padding: 10px 14px; border: var(--s2-campo-grosor) solid var(--s2-peligro); border-radius: var(--s2-radio-s);
+  color: var(--s2-peligro); background: var(--s2-peligro-50); font-size: 15px; font-weight: 800;
+}
+
+/* Tarjeta «Valoración» en /pedidos/:id. */
+.pedido-valoracion-texto { margin: 8px 0 0; font-size: 17px; font-weight: 700; line-height: 1.5; }
+.pedido-valoracion .s2-boton { margin-top: 14px; }
+.valoracion-publicada { margin-top: 14px; padding: 12px 14px; border-radius: var(--s2-radio); background: var(--s2-fondo-2); }
+.valoracion-publicada + .valoracion-publicada { margin-top: 10px; }
+.valoracion-publicada h3 { margin: 0; font-size: 16px; font-weight: 900; }
+.valoracion-fijas { display: flex; align-items: center; gap: 2px; margin: 6px 0 0; color: var(--estrella); }
+.valoracion-comentario { margin: 6px 0 0; font-size: 16px; font-weight: 600; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.valoracion-fecha { margin: 6px 0 0; color: var(--s2-gris); font-size: 14px; font-weight: 700; }
+
+/* «Pendiente de valorar» en /pedidos: pastilla amarilla con estrella, debajo del estado. */
+.s2-pendiente-valorar {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 3px 10px; border-radius: var(--s2-radio-etiqueta);
+  color: var(--s2-aviso); background: var(--s2-aviso-50); box-shadow: inset 0 0 0 2px var(--s2-amarillo);
+  font-size: 14px; font-weight: 900; white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .valoracion-estrella { transition: none; }
+}
