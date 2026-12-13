@@ -1081,12 +1081,12 @@ No hay rutas nuevas: las transiciones de pedido crean el aviso con `crearAviso` 
 | `POST /api/pedidos/:id/aceptar` | `pedido_aceptado` | comprador | «{vendedor} ha aceptado tu pedido de «{título}».» |
 | `POST /api/pedidos/:id/aceptar` (rechazo automático, US-34) | `pedido_rechazado_sin_unidades` | comprador de cada pedido rechazado | «Tu pedido de «{título}» se ha rechazado porque ya no quedan unidades suficientes.» |
 | `POST /api/pedidos/:id/rechazar` | `pedido_rechazado` | comprador | «{vendedor} ha rechazado tu pedido de «{título}».» |
+| `POST /api/pedidos/:id/cancelar` | `pedido_cancelado` | el otro centro | «{centro que cancela} ha cancelado el pedido de «{título}».» |
 | `POST /api/pedidos/:id/recibir` | `pedido_recibido` | vendedor | «{comprador} ha confirmado que ha recibido «{título}».» |
 
 - CA2: `enlace` = `/pedidos/{pedido_id}` y `referencia_id` = `pedido_id` (en el rechazo automático, el del pedido rechazado).
 - CA3 y CA4: un aviso por evento, sin agrupar, y nunca al centro que actúa (`autor_centro_id`). El vendedor que acepta no recibe avisos de los rechazos automáticos.
 - CA7: los nombres de los centros y el título se copian en `texto` al crearlo; si cambian después, el aviso no cambia.
-- `pedido_cancelado` (US-39) · al otro centro · «{centro que cancela} ha cancelado el pedido de «{título}».»: la plantilla ya está; se crea en `POST /api/pedidos/:id/cancelar` cuando esa ruta (US-39, ya en `dev`) llegue a `story/US-83-aviso-pedido`.
 - `POST /api/pedidos/:id/marcar-pagado` no crea aviso: `pedido_cobrado` es una decisión pendiente de US-83.
 - Leídos al abrir el pedido (CA6): ver `GET /api/pedidos/:id`.
 
