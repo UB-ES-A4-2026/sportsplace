@@ -1024,6 +1024,52 @@ Supabase compartido exige revisión y ejecución coordinada, con evidencia en la
 `supabase/tests/conversaciones_bandeja.sql` comprueba índices y marcas en la base
 aislada; `backend/test/conversaciones-bandeja-*.test.js` cubre reglas, rutas y errores.
 
+## Avisos (US-116, T116-1)
+
+Avisos de la campana del centro de la sesión (`docs/especificacion/E07-E09-entrega-y-avisos.md`, US-116). Todas las rutas usan `requireAuth` (`401 NO_AUTENTICADO`). Leer los avisos no exige el email confirmado; marcarlos sí (`403 EMAIL_NO_CONFIRMADO`, CA17). Fallos de PostgreSQL: `503 BASE_DATOS_NO_DISPONIBLE`. Con otro método, `405 METODO_NO_PERMITIDO` con `Allow`.
+
+Objeto `aviso` (CA10):
+
+```json
+{
+  "id": "uuid",
+  "tipo": "pedido_nuevo",
+  "texto": "Club Bàsquet Gràcia te ha pedido 4 unidades de «Balones de baloncesto talla 7».",
+  "enlace": "/pedidos/uuid",
+  "leido": false,
+  "creado_en": "2026-10-21T08:00:00.000Z"
+}
+```
+
+- `tipo`, lista cerrada del Sprint 3: `mensaje_nuevo` (US-47) y `pedido_nuevo`, `pedido_aceptado`, `pedido_rechazado`, `pedido_rechazado_sin_unidades`, `pedido_cancelado`, `pedido_recibido` (US-83). Los de US-118 se añadirán con su historia.
+- `texto` llega ya redactado (1-300 caracteres) y no se recalcula; `enlace` es una ruta interna que empieza por `/`. `leido` es `true` cuando el aviso tiene `leido_en`.
+
+### `GET /api/avisos/contador` (CA13)
+
+`200 { "no_leidos": n }`: avisos sin leer del centro (la insignia de la campana).
+
+### `GET /api/avisos?pagina=1&limite=20&solo_no_leidos=false` (CA14)
+
+`200 { "avisos": [aviso], "pagina": 1, "total": 45, "no_leidos": 30 }`, de más nuevo a más antiguo (el `id` desempata los del mismo instante).
+
+- `pagina` entero ≥ 1 (por defecto 1); `limite` de 1 a 50 (por defecto 20; la campana pide `limite=10`, CA4); `solo_no_leidos` `true` o `false` (por defecto `false`, pestaña «Todos»).
+- `total` cuenta los avisos de la pestaña pedida; `no_leidos`, siempre todos los sin leer. Una página después de la última → `200` con `avisos: []`.
+- Un valor fuera de rango o no válido (p. ej. `limite=51`) → `400 DATOS_INVALIDOS` con `details.pagina` «Debe ser un número entero mayor que 0.», `details.limite` «Debe ser un número entre 1 y 50.» o `details.solo_no_leidos` «Debe ser true o false.».
+
+### `POST /api/avisos/:id/leer` (CA15)
+
+`200 { "aviso": aviso }` con `leido: true`. Es idempotente: si ya estaba leído, responde `200` y conserva su `leido_en`. Un aviso de otro centro, inexistente o un `:id` que no es un UUID → `404 NO_ENCONTRADO` «Aviso no encontrado.».
+
+### `POST /api/avisos/leer-todos` (CA16, CA9)
+
+`200 { "marcados": n }`: marca como leídos los avisos sin leer del centro creados hasta el momento de la petición (`creado_en ≤ now()`).
+
+### Servicio interno `crearAviso` (CA19)
+
+No es una ruta: lo usan las historias que generan avisos (US-47, US-83) desde `backend/src/services/avisos.js`, con el cliente de la transacción de la acción que lo provoca (`crearAviso(cliente, { centro_id, tipo, texto, enlace, referencia_id, autor_centro_id })`). Si la acción falla, el aviso no existe. Si `autor_centro_id` es el propio `centro_id`, no crea nada y devuelve `null` (CA11). Un aviso mal construido (tipo fuera de la lista, texto vacío o de más de 300 caracteres, enlace externo) lanza un error antes de tocar la base de datos.
+
+Tabla `avisos` (migración `20261207090000_crear_avisos.sql`, CA18): `id`, `centro_id` (FK a `centros`), `tipo`, `texto`, `enlace`, `referencia_id` (sin FK: conversación, pedido…), `leido_en`, `creado_en`; índice `(centro_id, leido_en, creado_en DESC)`; RLS activado y sin permisos para `anon` ni `authenticated`. La limpieza de los avisos de más de 90 días (CA12) no entra en el Sprint 3.
+
 ## Detalle del catálogo (US-24 / T24-1)
 
 ### `GET /api/catalogo/:id`
