@@ -106,8 +106,7 @@ test('US-28 · E2E-1 · camino feliz', async ({ page, request, cuentas }) => {
   await expect(main.getByText(PREGUNTA, { exact: true })).toBeVisible();
   await expect(main.getByText(FECHA).last()).toBeVisible();
   expect(await lado(page, PREGUNTA)).toBe('derecha');
-  // La bandeja /mensajes es de US-65 (S3): la conversación no enlaza a ella.
-  await expect(page.locator('a[href="/mensajes"]')).toHaveCount(0);
+  // Desde US-65 la cabecera y la conversación enlazan a la bandeja /mensajes: se comprueba en us-65-ver-conversaciones.
 
   // BD: una conversación (A1, B, A) y un mensaje de B.
   expect(await conversacionesDe(db, a1)).toEqual([
@@ -196,8 +195,11 @@ test('US-28 · E2E-4 · validación del texto', async ({ page, request, cuentas 
   await expect(campoMensaje(page)).toHaveValue('x'.repeat(2000));
   const contador = main.getByText('2000/2000');
   await expect(contador).toBeVisible();
-  const color = await contador.evaluate((el) => globalThis.getComputedStyle(el).color);
-  expect(color).not.toBe(contadorNormal);
+  // #464: el color se lee con reintento; leerlo una sola vez al ver el texto fallaba a veces antes del rojo.
+  await expect(contador).toHaveClass(/alerta/);
+  const colorDe = () => contador.evaluate((el) => globalThis.getComputedStyle(el).color);
+  await expect.poll(colorDe).not.toBe(contadorNormal);
+  const color = await colorDe();
   const [r, g, b] = color.match(/\d+/g).map(Number);
   expect(r).toBeGreaterThan(g);
   expect(r).toBeGreaterThan(b);
@@ -227,8 +229,6 @@ test('US-28 · E2E-5 · tercer centro', async ({ page, request, cuentas }) => {
   await page.goto(`/mensajes/${ajena}`);
   const main = page.getByRole('main');
   await expect(main.getByText('Esta conversación no existe.')).toBeVisible();
-  // La bandeja /mensajes es de US-65 (S3): la página no enlaza a ella.
-  await expect(page.locator('a[href="/mensajes"]')).toHaveCount(0);
   await expect(main.getByText(PREGUNTA)).toHaveCount(0);
 });
 

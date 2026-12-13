@@ -1,7 +1,8 @@
 import { ChevronLeft, ChevronRight, CloudOff, PackageOpen, SearchX } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { listarCatalogo } from '../api/anuncios.js';
+import Aviso from '../components/Aviso.jsx';
 import BarraFiltros from '../components/BarraFiltros.jsx';
 import CuadroBusqueda from '../components/CuadroBusqueda.jsx';
 import SinResultadosBusqueda from '../components/SinResultadosBusqueda.jsx';
@@ -25,6 +26,9 @@ export default function CatalogoPage() {
   const [intento, setIntento] = useState(0);
   const [resultado, setResultado] = useState(null);
   const inicioResultados = useRef(null);
+  // US-25 CA1 y CA2: aviso verde o rojo al pulsar el corazón de una tarjeta.
+  const [aviso, setAviso] = useState(null);
+  const cerrarAviso = useCallback(() => setAviso(null), []);
 
   // Mientras alguna pieza corrige la URL con `replace`, no se piden datos: esa consulta va a cambiar enseguida.
   const urlCorrecta = !filtrosPorCorregir && !busquedaPorCorregir && !paginaPorCorregir;
@@ -63,6 +67,7 @@ export default function CatalogoPage() {
 
   return (
     <section className="pagina pagina-catalogo" aria-labelledby="titulo-pagina" aria-busy={cargando || undefined}>
+      <Aviso aviso={aviso} onCerrar={cerrarAviso} />
       {/* Diseño con vida (#361): portada a todo el ancho con una foto (decorativa, va de fondo en el CSS) y, encima, una
           tarjeta blanca con el título y la búsqueda, como la portada de los marketplaces. */}
       <div className="catalogo-portada">
@@ -98,14 +103,14 @@ export default function CatalogoPage() {
       {datos && !ultima && (
         datos.total === 0
           ? <SinAnuncios q={q} filtros={filtros} alLimpiarFiltros={() => cambiar(sinFiltros(parametros))} />
-          : <Resultados datos={datos} q={q} pagina={pagina} alCambiarPagina={cambiarPagina} />
+          : <Resultados datos={datos} q={q} pagina={pagina} alCambiarPagina={cambiarPagina} onAviso={setAviso} />
       )}
     </section>
   );
 }
 
-// Línea de resultados (CA11), rejilla de tarjetas y paginación (CA7-CA9).
-function Resultados({ datos, q, pagina, alCambiarPagina }) {
+// Línea de resultados (CA11), rejilla de tarjetas y paginación (CA7-CA9). Cada tarjeta lleva el corazón (US-25).
+function Resultados({ datos, q, pagina, alCambiarPagina, onAviso }) {
   return (
     <>
       <div className="catalogo-resultados">
@@ -121,7 +126,7 @@ function Resultados({ datos, q, pagina, alCambiarPagina }) {
 
       <ul className="catalogo-rejilla">
         {datos.anuncios.map((anuncio) => (
-          <li key={anuncio.id}><TarjetaAnuncio anuncio={anuncio} /></li>
+          <li key={anuncio.id}><TarjetaAnuncio anuncio={anuncio} onAviso={onAviso} /></li>
         ))}
       </ul>
 

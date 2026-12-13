@@ -10,9 +10,9 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, datosCentro, getPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, anuncio, autorizacion, boton, datosCentro, estadoDelPedido, getPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
-import { SIN_PERMISO, TRANSICION, anuncioConPedido, cambiarEstado, errorDe, pedido, tokenSinConfirmar } from '../pedidos-respuesta.js';
+import { SIN_PERMISO, TRANSICION, anuncioConPedido, cambiarEstado, errorDe, pedido } from '../pedidos-respuesta.js';
 
 const YA_PAGADO = 'Este pedido ya consta como cobrado.';
 const DONACION = 'Las donaciones no se cobran.';
@@ -162,7 +162,7 @@ test('US-80 · E2E-1 · el vendedor marca como cobrado y el comprador lo ve (CA1
   await expect(boton(page, 'Marcar como cobrado')).toHaveCount(0);
 });
 
-test('US-80 · E2E-2 · marcar dos veces responde 409 YA_PAGADO', async ({ request, cuentas }) => {
+test('US-80 · E2E-2 · marcar dos veces responde 409 YA_PAGADO', async ({ page, request, cuentas }) => {
   const { id } = await pedidoAceptado();
   const { a } = await tokens(request, cuentas);
   expect((await marcarPagado(request, a, id)).status()).toBe(200);
@@ -170,9 +170,15 @@ test('US-80 · E2E-2 · marcar dos veces responde 409 YA_PAGADO', async ({ reque
   const error = await errorDe(await marcarPagado(request, a, id), 409, 'YA_PAGADO');
   expect(error.message).toBe(YA_PAGADO);
   expect((await pedido(db, id)).pagado_en).toBe(primero);
+
+  // #388, en la pantalla: el vendedor ve el pedido cobrado una sola vez y ya no puede volver a marcarlo.
+  const main = await alPedido(page, cuentas.centroA, cuentas.password, id);
+  await expect(main.getByText('Pagado', { exact: true })).toBeVisible();
+  await expect(main.getByText(new RegExp(`^Marcado como pagado el ${FECHA_HORA}$`))).toHaveCount(1);
+  await expect(boton(page, 'Marcar como cobrado')).toHaveCount(0);
 });
 
-test('US-80 · E2E-3 · comprador 403, pendiente 409 y donación 409', async ({ request, cuentas }) => {
+test('US-80 · E2E-3 · comprador 403, pendiente 409 y donación 409', async ({ page, request, cuentas }) => {
   const { a, b } = await tokens(request, cuentas);
   const venta = await pedidoAceptado();
   expect((await errorDe(await marcarPagado(request, b, venta.id), 403, 'SIN_PERMISO')).message).toBe(SIN_PERMISO);
@@ -184,6 +190,15 @@ test('US-80 · E2E-3 · comprador 403, pendiente 409 y donación 409', async ({ 
   const donacion = await pedidoAceptado({ anuncio: A2 });
   expect((await errorDe(await marcarPagado(request, a, donacion.id), 409, 'PEDIDO_DONACION')).message).toBe(DONACION);
   for (const { id } of [venta, pendiente, donacion]) expect((await pedido(db, id)).pagado_en).toBeNull();
+
+  // #388, en la pantalla: ni el comprador (venta aceptada) ni el vendedor (pedido pendiente) tienen el botón. La
+  // donación sin botón ya la comprueba «US-80 · CA1» en la web.
+  await alPedido(page, cuentas.centroB, cuentas.password, venta.id);
+  await expect(estadoDelPedido(page)).toHaveText('Aceptado');
+  await expect(boton(page, 'Marcar como cobrado')).toHaveCount(0);
+  await alPedido(page, cuentas.centroA, cuentas.password, pendiente.id);
+  await expect(estadoDelPedido(page)).toHaveText('Pendiente');
+  await expect(boton(page, 'Marcar como cobrado')).toHaveCount(0);
 });
 
 test('US-80 · CA1 · «marcar_pagado» solo para el vendedor de una venta aceptada o recibida sin cobrar', async ({ page, request, cuentas }) => {
@@ -220,7 +235,7 @@ test('US-80 · CA4 · 200 con el pedido y su «pagado_en»; también desde «rec
   }
 });
 
-test('US-80 · CA5 · 401, 403 sin confirmar, 404 y 409 en rechazado o cancelado', async ({ request, cuentas }) => {
+test('US-80 · CA5 · 401, 404 y 409 en rechazado o cancelado', async ({ request, cuentas }) => {
   const { a } = await tokens(request, cuentas);
   const { id } = await pedidoAceptado();
   await errorDe(await marcarPagado(request, null, id), 401, 'NO_AUTENTICADO');
@@ -238,9 +253,8 @@ test('US-80 · CA5 · 401, 403 sin confirmar, 404 y 409 en rechazado o cancelado
   }
   expect((await pedido(db, id)).pagado_en).toBeNull();
 
-  const sinConfirmar = await tokenSinConfirmar(request, cuentas);
-  test.skip(!sinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await marcarPagado(request, sinConfirmar, id), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-cobrado-recibido.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });
 
 test('US-80 · CA6 · la marca no se puede quitar', async ({ request, cuentas }) => {
@@ -268,7 +282,7 @@ test('US-80 · CA8 · la BD no deja marcar como cobrada una donación', async ()
 test('US-42 · E2E-1 · el comprador confirma la recepción y el vendedor lo ve (CA1, CA4, CA7)', async ({ page, cuentas }) => {
   const { id, anuncioId, titulo } = await pedidoAceptado();
   const unidadesAntes = (await anuncio(db, anuncioId)).unidades_disponibles;
-  let main = await alPedido(page, cuentas.centroB, cuentas.password, id);
+  const main = await alPedido(page, cuentas.centroB, cuentas.password, id);
 
   await boton(page, 'He recibido el material').click();
   const ventana = dialogo(page, '¿Confirmas que has recibido el material?');
@@ -280,7 +294,7 @@ test('US-42 · E2E-1 · el comprador confirma la recepción y el vendedor lo ve 
 
   // CA4.
   await expect(page.getByText('Pedido marcado como recibido.', { exact: true })).toBeVisible();
-  await expect(main.getByText('Recibido', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Recibido');
   await expect(main.getByText(new RegExp(`^Recibido el ${FECHA_HORA}\\.$`))).toBeVisible();
   await expect(main.getByText('Material recibido.', { exact: true })).toBeVisible();
   await expect(boton(page, 'He recibido el material')).toHaveCount(0);
@@ -291,12 +305,12 @@ test('US-42 · E2E-1 · el comprador confirma la recepción y el vendedor lo ve 
   expect((await anuncio(db, anuncioId)).unidades_disponibles).toBe(unidadesAntes);
 
   // El vendedor recarga y lo ve «Recibido»; no tiene el botón.
-  main = await alPedido(page, cuentas.centroA, cuentas.password, id);
-  await expect(main.getByText('Recibido', { exact: true }).first()).toBeVisible();
+  await alPedido(page, cuentas.centroA, cuentas.password, id);
+  await expect(estadoDelPedido(page)).toHaveText('Recibido');
   await expect(boton(page, 'He recibido el material')).toHaveCount(0);
 });
 
-test('US-42 · E2E-3 · 200 del comprador, vendedor 403, tercero 404, repetir 409 y pendiente 409 (CA11, CA12)', async ({ request, cuentas }) => {
+test('US-42 · E2E-3 · 200 del comprador, vendedor 403, tercero 404, repetir 409 y pendiente 409 (CA11, CA12)', async ({ page, request, cuentas }) => {
   const { a, b } = await tokens(request, cuentas);
   const { id } = await pedidoAceptado();
   expect((await errorDe(await recibir(request, a, id), 403, 'SIN_PERMISO')).message).toBe(SIN_PERMISO);
@@ -320,11 +334,23 @@ test('US-42 · E2E-3 · 200 del comprador, vendedor 403, tercero 404, repetir 40
   expect(repetido).toMatchObject({ message: TRANSICION, details: { estado_actual: 'recibido' } });
   expect((await pedido(db, id)).recibido_en).toBe(recibidoEn);
 
+  let pendiente;
   for (const estado of ['pendiente', 'rechazado', 'cancelado']) {
     const caso = await pedidoAceptado({ estado });
     await errorDe(await recibir(request, b, caso.id), 409, 'TRANSICION_NO_PERMITIDA');
     expect((await pedido(db, caso.id)).estado).toBe(estado);
+    if (estado === 'pendiente') pendiente = caso;
   }
+
+  // #388, en la pantalla del comprador: tras repetir, sigue «Recibido» con una sola fecha y sin el botón; en un
+  // pedido pendiente tampoco hay botón. El vendedor sin botón ya lo comprueba «US-42 · CA1» en la web.
+  const main = await alPedido(page, cuentas.centroB, cuentas.password, id);
+  await expect(estadoDelPedido(page)).toHaveText('Recibido');
+  await expect(main.getByText(new RegExp(`^Recibido el ${FECHA_HORA}\\.$`))).toHaveCount(1);
+  await expect(boton(page, 'He recibido el material')).toHaveCount(0);
+  await page.goto(`/pedidos/${pendiente.id}`);
+  await expect(estadoDelPedido(page)).toHaveText('Pendiente');
+  await expect(boton(page, 'He recibido el material')).toHaveCount(0);
 });
 
 test('US-42 · CA1 · «recibir» solo para el comprador de un pedido aceptado', async ({ page, request, cuentas }) => {
@@ -393,13 +419,12 @@ test('US-80 · CA9 y US-42 · CA9 · «Pagado» y «Recibido» junto al estado e
   }
 });
 
-test('US-42 · CA12 · 401 sin sesión y 403 con el email sin confirmar', async ({ request, cuentas }) => {
+test('US-42 · CA12 · 401 sin sesión', async ({ request }) => {
   const { id } = await pedidoAceptado();
   await errorDe(await recibir(request, null, id), 401, 'NO_AUTENTICADO');
   expect((await pedido(db, id)).estado).toBe('aceptado');
-  const sinConfirmar = await tokenSinConfirmar(request, cuentas);
-  test.skip(!sinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  await errorDe(await recibir(request, sinConfirmar, id), 403, 'EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-cobrado-recibido.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });
 
 test('US-42 · CA13 · la BD no deja un pedido «recibido» sin «recibido_en»', async () => {
