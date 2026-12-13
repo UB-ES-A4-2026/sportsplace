@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   CONTADOR_INICIAL, TEXTOS, alContar, alFallarLectura, alLeerAviso, alLeerTodos, alPulsarAviso, etiquetaCampana,
-  fechaRelativa, lecturasHechas, noLeidosVisibles, parametrosDeAvisos, pestanaDeUrl, textoInsignia, vacioDeAvisos,
+  fechaRelativa, lecturasHechas, noLeidosVisibles, parametrosDeAvisos, pestanaDeUrl, textoInsignia, vacioDeAvisos, iconoDelAviso,
 } from './avisos.js';
 
 describe('avisos · textos de US-116', () => {
@@ -128,5 +128,23 @@ describe('avisos · contador con lecturas pendientes (CA7 y CA9)', () => {
 
   test('CA9: «Marcar todos como leídos» deja 0 y nada pendiente', () => {
     assert.deepEqual(alLeerTodos(), { servidor: 0, pendientes: {} });
+  });
+});
+
+describe('US-47 · icono de cada aviso', () => {
+  test('el de un mensaje lleva el bocadillo', () => {
+    assert.equal(iconoDelAviso('mensaje_nuevo'), 'mensaje');
+  });
+
+  test('los de pedido (US-83) llevan la caja', () => {
+    for (const tipo of ['pedido_nuevo', 'pedido_aceptado', 'pedido_rechazado', 'pedido_rechazado_sin_unidades', 'pedido_cancelado', 'pedido_recibido']) {
+      assert.equal(iconoDelAviso(tipo), 'pedido');
+    }
+  });
+
+  test('cualquier otro, o sin tipo, la campana', () => {
+    assert.equal(iconoDelAviso('entrega_propuesta'), 'aviso');
+    assert.equal(iconoDelAviso(undefined), 'aviso');
+    assert.equal(iconoDelAviso(null), 'aviso');
   });
 });

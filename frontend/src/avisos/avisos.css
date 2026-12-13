@@ -50,7 +50,7 @@
 .avisos-lista { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .aviso-fila { margin: 0; padding: 0; }
 .avisos-lista .aviso-enlace {
-  display: grid; grid-template-columns: 12px minmax(0, 1fr); grid-template-areas: 'punto texto' '. fecha';
+  display: grid; grid-template-columns: 12px 36px minmax(0, 1fr); grid-template-areas: 'punto icono texto' '. icono fecha';
   column-gap: 10px; row-gap: 2px; align-items: center; padding: 10px 12px; border-radius: var(--s2-radio);
   color: var(--s2-tinta); background: var(--s2-superficie); text-decoration: none;
   transition: background-color 160ms var(--s2-curva);
@@ -60,6 +60,13 @@
 .avisos-lista .aviso-fila-sin-leer .aviso-enlace:hover { background: var(--s2-teal-100); }
 .aviso-punto { grid-area: punto; display: block; width: 12px; height: 12px; border-radius: 50%; }
 .aviso-fila-sin-leer .aviso-punto { background: var(--s2-estado-recibido-punto, #2563eb); }
+/* US-47: icono del tipo de aviso en un círculo (bocadillo para los mensajes, caja para los pedidos). Decorativo. */
+.aviso-icono {
+  grid-area: icono; align-self: start; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%;
+  color: var(--s2-teal-800); background: var(--s2-teal-100);
+}
+.aviso-icono--pedido { color: var(--s2-naranja-700); background: var(--s2-aviso-50); }
+.aviso-icono--aviso { color: var(--s2-gris); background: var(--s2-fondo-2); }
 /* Panel, punto 2: texto en negrita si no está leído. */
 .aviso-texto { grid-area: texto; font-size: 16px; font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .aviso-fila-sin-leer .aviso-texto { font-weight: 900; }
