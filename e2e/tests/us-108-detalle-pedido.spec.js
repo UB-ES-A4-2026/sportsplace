@@ -1,15 +1,14 @@
 // T32-6 · E2E de US-108 (ver el detalle y el estado de un pedido). Casos: docs/especificacion/E06 (US-108).
 // Los pedidos se insertan en la BD en el estado que toca: B compra a A y el centro sin confirmar hace de
-// tercero en el pedido ajeno. Los casos se omiten mientras no estén en la rama la tabla `pedidos` (T32-1),
-// `GET /api/pedidos/:id` (T32-3) o la pantalla `/pedidos/:id` (T32-5).
+// tercero en el pedido ajeno. Ningún caso se omite por detección de pieza (#370).
 // Las acciones de cada papel son las que ya tienen ruta en el S2 (aceptar y rechazar, US-33/US-79);
 // «Cancelar pedido» (US-39) y «Marcar como pagado» (US-80) llegan en otro sprint.
 import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A1, A2, INEXISTENTE, boton, cambiarDeCuenta, datosCentro, getPedido, hayGetPedido, hayPantallaPedido, hayTablaPedidos,
-  insertarAnuncio, insertarPedido, retirarAnuncios, tokenDe,
+  A1, A2, INEXISTENTE, abrirPedido, boton, cambiarDeCuenta, datosCentro, estadoDelPedido, getPedido, insertarAnuncio,
+  insertarPedido, retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 
 const SIN_ACCESO = 'Este pedido no existe o no tienes acceso.';
@@ -34,7 +33,6 @@ test.afterAll(async () => {
 });
 
 async function nuevoPedido(cambios = {}, { anuncio = A1, estadoAnuncio = 'activo' } = {}) {
-  test.skip(!(await hayTablaPedidos(db)), 'La tabla pedidos (T32-1) aún no está en esta rama.');
   const anuncioId = await insertarAnuncio(db, {
     centro_id: centros.a.id, ...anuncio, estado: estadoAnuncio,
     retirado_en: estadoAnuncio === 'retirado' ? new Date().toISOString() : null,
@@ -47,7 +45,6 @@ async function nuevoPedido(cambios = {}, { anuncio = A1, estadoAnuncio = 'activo
 }
 
 async function conApi(request, cuentas) {
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
   return {
     b: await tokenDe(request, cuentas.centroB, cuentas.password),
     a: await tokenDe(request, cuentas.centroA, cuentas.password),
@@ -56,7 +53,7 @@ async function conApi(request, cuentas) {
 
 async function alPedido(page, cuentas, id, email = cuentas.centroB) {
   await entrar(page, email, cuentas.password);
-  expect(await hayPantallaPedido(page, id), 'pantalla /pedidos/:id (T32-5)').toBe(true);
+  await abrirPedido(page, id);
 }
 
 // ---------------------------------------------------------------- flujos e2e
@@ -67,7 +64,7 @@ test('US-108 · E2E-1 · el comprador ve su pedido pendiente', async ({ page, cu
   const main = page.getByRole('main');
 
   await expect(page.getByRole('heading', { level: 1, name: `Pedido de ${A1.titulo}` })).toBeVisible();
-  await expect(main.getByText('Pendiente', { exact: true }).first()).toBeVisible();
+  await expect(estadoDelPedido(page)).toHaveText('Pendiente');
   await expect(main.getByText(`Esperando la respuesta de ${centros.a.nombre}.`)).toBeVisible();
   // CA6: importes y fecha (21/10/2026 08:30 UTC = 10:30 en Madrid).
   await expect(main.getByText('34,00 €')).toBeVisible();
@@ -246,7 +243,7 @@ test('US-108 · CA10, CA12 y CA13 · GET /api/pedidos/:id para cada papel', asyn
   expect(aceptadoVendedor.acciones).not.toContain('aceptar');
 });
 
-test('US-108 · CA11 · 404, 401 y 403', async ({ request, cuentas }) => {
+test('US-108 · CA11 · 404 y 401', async ({ request, cuentas }) => {
   const tokens = await conApi(request, cuentas);
   for (const id of ['no-es-uuid', INEXISTENTE]) {
     const res = await getPedido(request, tokens.b, id);
@@ -257,10 +254,6 @@ test('US-108 · CA11 · 404, 401 y 403', async ({ request, cuentas }) => {
   expect(sinToken.status()).toBe(401);
   expect((await sinToken.json()).error.code).toBe('NO_AUTENTICADO');
 
-  const login = await request.post('/api/auth/login', { data: { email: cuentas.sinConfirmar, password: cuentas.password } });
-  const tokenSinConfirmar = login.ok() ? (await login.json()).sesion?.access_token : null;
-  test.skip(!tokenSinConfirmar, 'El centro sin confirmar no obtiene token en este entorno.');
-  const sinConfirmar = await getPedido(request, tokenSinConfirmar, INEXISTENTE);
-  expect(sinConfirmar.status()).toBe(403);
-  expect((await sinConfirmar.json()).error.code).toBe('EMAIL_NO_CONFIRMADO');
+  // El 403 EMAIL_NO_CONFIRMADO lo cubren los tests del backend (pedidos-detalle.test.js): con `enable_confirmations`, el centro
+  // sin confirmar no obtiene token y el login ya responde 403 (probado en `infraestructura` y US-04). #370.
 });

@@ -1,0 +1,95 @@
+/* US-65 (T65-2): bandeja /mensajes con el diseño con vida (#361), como la bandeja de pedidos: título, pestañas grandes
+   con icono (la elegida en negro), un panel blanco y cada conversación como una barra redondeada. Las no leídas llevan
+   el nombre del centro en negrita, el resumen en tinta y el punto azul. */
+@import '../diseno/tokens.css';
+
+.bandeja-pagina { display: flex; flex-direction: column; gap: 12px; max-width: 1132px; padding-top: 16px; }
+.bandeja-cabecera { display: grid; gap: 12px; }
+.bandeja-cabecera h1 { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.15; letter-spacing: 0; }
+
+/* Pestañas «Todas», «Como comprador» y «Como vendedor». */
+.bandeja-pestanas { display: flex; flex-wrap: wrap; gap: 8px; }
+.bandeja-cabecera .bandeja-pestana {
+  --pisada: 0 0 transparent;
+  display: flex; align-items: center; gap: 10px; min-height: 56px; margin: 0; padding: 0 20px;
+  border: 3px solid var(--s2-linea); border-radius: 16px; color: var(--s2-tinta); background: var(--s2-superficie);
+  font-size: 18px; font-weight: 900; line-height: 1.2; transition: background-color 160ms var(--s2-curva), border-color 160ms var(--s2-curva);
+}
+.bandeja-cabecera .bandeja-pestana:hover { border-color: var(--s2-teal-700); background: var(--s2-superficie); }
+.bandeja-cabecera .bandeja-pestana[aria-selected='true'] { border-color: var(--s2-tinta); color: var(--s2-superficie); background: var(--s2-tinta); }
+.bandeja-pestana svg { flex: none; }
+
+/* Panel de la pestaña: tarjeta blanca. */
+.bandeja-panel { padding: 8px 10px; border: 2px solid var(--s2-linea); border-radius: 20px; background: var(--s2-superficie); }
+.bandeja-panel > .intro-text { margin: 8px 6px; }
+
+/* Lista: cada conversación es una barra redondeada con 4 px entre filas; toda la barra es el enlace. */
+.bandeja-lista { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.bandeja-fila { margin: 0; padding: 0; }
+.bandeja-enlace {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 64px;
+  padding: 8px 12px; border-radius: 14px; color: var(--s2-tinta); background: var(--s2-fondo); text-decoration: none;
+  transition: background-color 160ms var(--s2-curva);
+}
+.bandeja-enlace:hover { color: var(--s2-tinta); background: var(--s2-fondo-2); text-decoration: none; }
+.bandeja-fila-sin-leer .bandeja-enlace { background: var(--s2-teal-50); }
+.bandeja-fila-sin-leer .bandeja-enlace:hover { background: var(--s2-teal-100); }
+
+.bandeja-foto { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; object-fit: cover; }
+.bandeja-sin-foto { color: var(--s2-teal-800); background: var(--s2-teal-100); }
+
+.bandeja-texto { display: grid; gap: 2px; min-width: 0; }
+.bandeja-texto > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* CA5: el nombre del otro centro va en negrita solo si la conversación está sin leer. */
+.bandeja-centro { font-size: 17px; font-weight: 500; line-height: 1.3; }
+.bandeja-fila-sin-leer .bandeja-centro { font-weight: 900; }
+.bandeja-centro-eliminado { color: var(--s2-gris); font-style: italic; }
+.bandeja-anuncio { color: var(--s2-teal-800); font-size: 15px; font-weight: 700; }
+.bandeja-anuncio s { text-decoration-thickness: 2px; }
+.bandeja-resumen { color: var(--s2-gris); font-size: 15px; font-weight: 500; }
+.bandeja-fila-sin-leer .bandeja-resumen { color: var(--s2-tinta); font-weight: 800; }
+
+/* Fecha relativa y, debajo, el punto azul de «sin leer». */
+.bandeja-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; align-self: start; padding-top: 4px; }
+.bandeja-fecha { color: var(--s2-gris); font-size: 14px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bandeja-fila-sin-leer .bandeja-fecha { color: var(--s2-tinta); }
+.bandeja-punto { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--s2-estado-recibido-punto); }
+
+.bandeja-panel .paginacion { gap: 12px; margin-top: 0; padding: 8px 0 4px; color: var(--s2-gris); font-size: 15px; font-weight: 800; }
+.bandeja-panel .paginacion button {
+  --pisada: inset 0 0 0 2px var(--s2-campo-borde);
+  min-height: var(--s2-toque); padding: 0 16px; border-radius: 12px; color: var(--s2-tinta); background: var(--s2-superficie);
+  font-size: 15px; font-weight: 900;
+}
+.bandeja-panel .paginacion button:hover:not(:disabled) { color: var(--s2-tinta); background: var(--s2-fondo-2); }
+.bandeja-panel .paginacion button:disabled { opacity: 0.45; }
+
+/* Bandeja vacía: centrada, con el bocadillo en un círculo amarillo. */
+.bandeja-vacia { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 24px; text-align: center; }
+.bandeja-vacia-icono {
+  display: grid; place-items: center; width: 84px; height: 84px; border-radius: 50%; color: var(--s2-aviso); background: var(--s2-aviso-50);
+}
+.bandeja-vacia .intro-text { max-width: 520px; margin: 0; color: var(--s2-tinta); font-size: 19px; font-weight: 900; line-height: 1.4; }
+.bandeja-vacia .boton-enlace {
+  min-height: var(--s2-toque-l); margin-top: 0; padding: 0 22px; border-radius: 14px; font-size: 17px; font-weight: 900;
+}
+
+.bandeja-pagina .sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Móvil: pestañas a todo el ancho y el panel sin marco; las filas siguen siendo barras. */
+@media (max-width: 760px) {
+  .bandeja-pagina { padding-top: 6px; }
+  .bandeja-cabecera h1 { font-size: 28px; }
+  .bandeja-cabecera .bandeja-pestana { flex: 1 1 auto; justify-content: center; min-height: var(--s2-toque-l); padding: 0 12px; font-size: 16px; }
+  .bandeja-panel { padding: 0; border: 0; background: none; }
+  .bandeja-panel > .intro-text { margin: 4px 0; }
+  .bandeja-enlace { gap: 10px; padding: 8px 10px; background: var(--s2-superficie); box-shadow: inset 0 0 0 2px var(--s2-linea); }
+  .bandeja-vacia { padding: 32px 16px; border: 2px solid var(--s2-linea); border-radius: 20px; background: var(--s2-superficie); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bandeja-pestana, .bandeja-enlace { transition: none; }
+}
