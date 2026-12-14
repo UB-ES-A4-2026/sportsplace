@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
 import { contarAvisos, leerAviso, leerTodosLosAvisos } from '../api/campana.js';
+import { EVENTO_LEIDA } from '../mensajes/bandeja.js';
 import {
   CONTADOR_INICIAL, REFRESCO_AVISOS_MS, alContar, alFallarLectura, alLeerAviso, alLeerTodos, alPulsarAviso, lecturasHechas,
   noLeidosVisibles,
@@ -67,6 +68,14 @@ export default function AvisosProvider({ activo, children }) {
       clearInterval(temporizador);
       document.removeEventListener('visibilitychange', alCambiarVisibilidad);
     };
+  }, [activo, refrescar]);
+
+  // US-47 CA6: al abrir una conversación, la API marca como leídos sus avisos de mensaje. /mensajes/:id lanza
+  // EVENTO_LEIDA cuando la ha cargado y marcado: la campana vuelve a contar sin esperar al siguiente cambio de ruta.
+  useEffect(() => {
+    if (!activo) return undefined;
+    window.addEventListener(EVENTO_LEIDA, refrescar);
+    return () => window.removeEventListener(EVENTO_LEIDA, refrescar);
   }, [activo, refrescar]);
 
   // CA6 a CA8: pulsar un aviso no leído lo marca (sin esperar la respuesta) y lo resta de la insignia; uno leído, nada.
