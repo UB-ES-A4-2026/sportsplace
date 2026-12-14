@@ -66,6 +66,14 @@ export async function cambiarEstado(db, id, estado) {
 // Borra las conversaciones (y sus mensajes) de los anuncios creados y los retira.
 export async function limpiarAnuncios(db, ids) {
   if (ids.length === 0) return;
+  // US-47: referencia_id es polimorfa y no tiene ON DELETE CASCADE.
+  // Retirar solo los avisos de estas conversaciones, también al reutilizar
+  // el helper en historias cuyo esquema aún no contiene la tabla avisos.
+  const { rows: [{ avisos }] } = await db.query("SELECT to_regclass('public.avisos') IS NOT NULL AS avisos");
+  if (avisos) {
+    await db.query(`DELETE FROM public.avisos WHERE tipo = 'mensaje_nuevo'
+      AND referencia_id IN (SELECT id FROM public.conversaciones WHERE anuncio_id = ANY($1::uuid[]))`, [ids]);
+  }
   await db.query(
     'DELETE FROM public.mensajes WHERE conversacion_id IN (SELECT id FROM public.conversaciones WHERE anuncio_id = ANY($1::uuid[]))',
     [ids],
