@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPedidosRepository } from '../src/repositories/pedidos.js';
-import { postJson, startApi } from './helpers.js';
+import { filaAviso, postJson, startApi } from './helpers.js';
 
 // T39-1 (#408): US-39, POST /api/pedidos/:id/cancelar con un doble de la base de datos que
 // responde en orden (las reglas y la validación tienen sus propios archivos de test).
@@ -81,7 +81,7 @@ async function comprobarError(respuesta, status, code, message) {
 test('US-39 CA5 y E2E-1: el comprador cancela un pendiente → 200, cancelado por el comprador y el anuncio intacto', async (t) => {
   const final = { estado: 'cancelado', cancelado_en: CANCELADO_EN, cerrado_por: 'comprador', motivo_codigo: 'otra_opcion' };
   const { cancelar, consultas, pendientes } = await escenario(
-    t, encontrado, anuncioBloqueado(), bloqueado(GRACIA), actualizado, detalle(final, GRACIA),
+    t, encontrado, anuncioBloqueado(), bloqueado(GRACIA), actualizado, detalle(final, GRACIA), [filaAviso],
   );
   const respuesta = await cancelar('token-gracia', { motivo_codigo: 'otra_opcion' });
   assert.equal(respuesta.status, 200);
@@ -110,7 +110,7 @@ test('US-39 CA9 y E2E-2: el vendedor cancela un aceptado y las unidades vuelven 
   };
   const { cancelar, consultas, pendientes } = await escenario(
     t, encontrado, anuncioBloqueado('reservado'), bloqueado(LES_CORTS, { estado: 'aceptado' }),
-    actualizado, actualizado, detalle(final, LES_CORTS),
+    actualizado, actualizado, detalle(final, LES_CORTS), [filaAviso],
   );
   const respuesta = await cancelar('token-lescorts', {
     motivo_codigo: 'sin_acuerdo_entrega', motivo_texto: 'No coincidimos en horarios.',

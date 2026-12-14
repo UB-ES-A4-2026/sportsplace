@@ -108,18 +108,19 @@ test('sin base de datos configurada → 503', async () => {
   }
 });
 
-// Repositorio con un doble de la base de datos.
-function fakeDatabase(rows, error) {
+// Repositorio con un doble de la base de datos. US-83 CA6: el detalle se lee
+// en una transacción, tras bloquear la fila (FOR SHARE) si el centro es parte.
+function fakeDatabase(rows, error, { visible = rows.length > 0 } = {}) {
   const log = [];
-  return {
-    log,
-    async query(sql, values) {
-      log.push({ sql: sql.replace(/\s+/g, ' ').trim(), values });
-      if (error) throw error;
-      return { rows };
-    },
-  };
+  async function query(sql, values) {
+    log.push({ sql: sql.replace(/\s+/g, ' ').trim(), values });
+    if (error) throw error;
+    if (sql.includes('FOR SHARE OF p')) return { rows: visible ? [{ id: PEDIDO }] : [] };
+    return { rows };
+  }
+  return { log, query, transaction: (trabajo) => trabajo({ query }) };
 }
+const consultaDetalle = (database) => database.log.find(({ sql }) => sql.startsWith('SELECT to_jsonb(p)'));
 
 const urlFoto = (ruta) => `https://proyecto.supabase.co/storage/v1/object/public/anuncios/${ruta}`;
 
@@ -131,14 +132,14 @@ test('repositorio: lee el pedido del centro de la sesión y monta el objeto de l
   const pedido = await createPedidosRepository(database, { urlFoto }).obtener('usuario-lescorts', PEDIDO);
   assert.equal(pedido.mi_papel, 'vendedor');
   assert.equal(pedido.anuncio.foto_principal_url, urlFoto('c/a1/1.jpg'));
-  assert.deepEqual(database.log[0].values, ['usuario-lescorts', PEDIDO]);
-  assert.match(database.log[0].sql, /yo\.usuario_id = \$1 AND yo\.id IN \(cc\.id, cv\.id\)/);
+  assert.deepEqual(consultaDetalle(database).values, ['usuario-lescorts', PEDIDO]);
+  assert.match(consultaDetalle(database).sql, /yo\.usuario_id = \$1 AND yo\.id IN \(cc\.id, cv\.id\)/);
 });
 
 test('privacidad: el contacto del pedido es el email de contacto, nunca el de acceso', async () => {
-  const database = fakeDatabase([]);
+  const database = fakeDatabase([], null, { visible: true });
   await assert.rejects(createPedidosRepository(database).obtener('usuario-lescorts', PEDIDO));
-  const { sql } = database.log[0];
+  const { sql } = consultaDetalle(database);
   assert.match(sql, /'email', cc\.email_contacto,/);
   assert.match(sql, /'email', cv\.email_contacto,/);
   assert.doesNotMatch(sql, /(cc|cv)\.email[^_]/);
