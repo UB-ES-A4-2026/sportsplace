@@ -171,9 +171,7 @@ test('US-47 · E2E-3 · A abre la conversación desde «Mensajes», sin pulsar e
   // 2) CA6: abrir la conversación (la API responde con éxito) marca el aviso como leído.
   const lectura = page.waitForResponse((respuesta) => respuesta.request().method() === 'GET'
     && new URL(respuesta.url()).pathname === `/api/conversaciones/${conversacion.id}`);
-  await page.getByRole('main').getByRole('listitem')
-    .filter({ hasText: A1.titulo }).filter({ hasText: centros.b.nombre })
-    .getByRole('link').click();
+  await page.getByRole('main').locator(`a[href="/mensajes/${conversacion.id}"]`).click();
   await expect(page).toHaveURL(new RegExp(`/mensajes/${conversacion.id}$`));
   expect((await lectura).status()).toBe(200);
   await expect(page.getByRole('main').getByText(PREGUNTA, { exact: true })).toBeVisible();
