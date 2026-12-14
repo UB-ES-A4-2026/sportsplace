@@ -170,7 +170,7 @@ test('CA31: una conversación ajena o un id que no es UUID responden 404', async
 
 test('CA30: los mensajes no se editan ni se borran; otros métodos responden 405', async () => {
   const metodo = (ruta, method) => fetch(`${api.baseUrl}${ruta}`, { method, headers: conToken() });
-  await esperarError(await metodo('/api/conversaciones', 'GET'), 405, 'METODO_NO_PERMITIDO');
+  await esperarError(await metodo('/api/conversaciones', 'PUT'), 405, 'METODO_NO_PERMITIDO');
   await esperarError(await metodo(`/api/conversaciones/${CONVERSACION}`, 'DELETE'), 405, 'METODO_NO_PERMITIDO');
   await esperarError(await metodo(`/api/conversaciones/${CONVERSACION}/mensajes`, 'PATCH'), 405, 'METODO_NO_PERMITIDO');
   await esperarError(await metodo(`/api/conversaciones/${CONVERSACION}/mensajes`, 'DELETE'), 405, 'METODO_NO_PERMITIDO');

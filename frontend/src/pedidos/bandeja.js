@@ -2,6 +2,7 @@
 // Especificación: docs/especificacion/E06-pedidos-y-pago.md («Base común» y US-109).
 import { formatearFecha } from '../anuncios/ficha.js';
 import { formatearEuros } from '../utilidades/euros.js';
+import { pendienteDeValorar } from './valoracion.js';
 
 export const POR_PAGINA_PEDIDOS = 20;
 export const RUTA_PEDIDOS = '/pedidos';
@@ -99,6 +100,8 @@ export function filaDePedido(pedido) {
     total: textoTotal(pedido),
     estado,
     pagado: Boolean(pedido.pagado_en),
+    // US-44 CA10: «Pendiente de valorar» solo si la API dice `puedo_valorar`.
+    pendienteDeValorar: pendienteDeValorar(pedido),
     // US-40 CA18: cada fila indica «Recogida» o «Envío».
     entrega: { recogida: 'Recogida', envio: 'Envío' }[pedido.metodo_entrega] ?? null,
     fecha: textoFecha(pedido),

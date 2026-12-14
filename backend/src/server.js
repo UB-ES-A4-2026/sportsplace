@@ -4,6 +4,8 @@ import { createAnunciosRepository } from './repositories/anuncios.js';
 import { createCentrosRepository } from './repositories/centros.js';
 import { createPedidosRepository } from './repositories/pedidos.js';
 import { createConversacionesRepository } from './repositories/conversaciones.js';
+import { createConversacionesAnuncioRepository } from './repositories/conversaciones-anuncio.js';
+import { createAvisosRepository } from './repositories/avisos.js';
 import { createFotosStorage, urlPublicaFoto } from './services/storage-fotos.js';
 import { createSupabaseAuth } from './services/supabase-auth.js';
 
@@ -49,13 +51,17 @@ const centros = database ? createCentrosRepository(database) : null;
 const anuncios = database ? createAnunciosRepository(database, { urlFoto }) : null;
 const pedidos = database ? createPedidosRepository(database, { urlFoto }) : null;
 const conversaciones = database ? createConversacionesRepository(database, { urlFoto }) : null;
+const conversacionesAnuncio = database ? createConversacionesAnuncioRepository(database) : null;
+const avisos = database ? createAvisosRepository(database) : null;
 const server = createAppServer({
   auth,
   centros,
   anuncios,
   pedidos,
+  conversacionesAnuncio,
   fotos,
   conversaciones,
+  avisos,
   renderGitCommit: process.env.RENDER_GIT_COMMIT,
   webRoot: process.env.STATIC_WEB_DIR?.trim() || null,
 });

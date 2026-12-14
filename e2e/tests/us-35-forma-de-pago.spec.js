@@ -6,9 +6,9 @@ import { test, expect, entrar } from '../fixtures.js';
 import { createDatabase } from '../../backend/src/database.js';
 import { loadTestEnvironment } from '../environment.js';
 import {
-  A2, boton, cambiarDeCuenta, campoUnidades, columnasDe, contarEnvios, cuerpoPedido, datosCentro, estaEnPantallaPedido, hayFormularioPedir,
-  hayGetPedido, hayPantallaPedido, hayPostPedidos, hayTablaPedidos, insertarAnuncio, pedidosDe, postPedido, retirarAnuncios,
-  tokenDe, getPedido, idDeUrl,
+  A2, abrirFormularioPedir, abrirPedido, boton, cambiarDeCuenta, campoUnidades, columnasDe, contarEnvios,
+  cuerpoPedido, datosCentro, estaEnPantallaPedido, getPedido, idDeUrl, insertarAnuncio, pedidosDe, postPedido,
+  retirarAnuncios, tokenDe,
 } from '../pedidos.js';
 
 const ELIGE = 'Elige una forma de pago.';
@@ -21,7 +21,7 @@ const creados = [];
 test.beforeAll(async ({ cuentas }) => {
   db = createDatabase({ environment: loadTestEnvironment() });
   centros = { a: await datosCentro(db, cuentas.centroA), b: await datosCentro(db, cuentas.centroB) };
-  if (await hayTablaPedidos(db)) columnas = await columnasDe(db, 'pedidos');
+  columnas = await columnasDe(db, 'pedidos');
 });
 
 test.afterAll(async () => {
@@ -37,15 +37,13 @@ async function nuevoAnuncio(cambios = {}) {
 }
 
 async function conApi(request, cuentas) {
-  test.skip(!columnas.has('metodo_pago'), 'La columna pedidos.metodo_pago (T32-1) aún no está en esta rama.');
   const token = await tokenDe(request, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayPostPedidos(request, token)), 'POST /api/pedidos (T32-2) aún no está en esta rama.');
   return token;
 }
 
 async function alFormulario(page, cuentas, anuncioId) {
   await entrar(page, cuentas.centroB, cuentas.password);
-  test.skip(!(await hayFormularioPedir(page, anuncioId)), 'El formulario /anuncios/:id/pedir (T32-4) aún no está en esta rama.');
+  await abrirFormularioPedir(page, anuncioId);
 }
 
 async function elegirRecogida(page) {
@@ -79,7 +77,7 @@ test('US-35 · E2E-1 · transferencia, en la BD y en el detalle para los dos', a
   expect((await pedidosDe(db, a1))[0].metodo_pago).toBe('transferencia');
 
   // CA6: lo ven comprador y vendedor.
-  expect(await hayPantallaPedido(page, pedidoId), 'pantalla /pedidos/:id (T32-5)').toBe(true);
+  await abrirPedido(page, pedidoId);
   await expect(page.getByText(/Forma de pago:?\s*Transferencia bancaria/)).toBeVisible();
   await cambiarDeCuenta(page, entrar, cuentas.centroA, cuentas.password);
   await page.goto(`/pedidos/${pedidoId}`);
@@ -152,7 +150,6 @@ test('US-35 · CA6 y CA7 · el detalle lo devuelve y no se puede cambiar', async
   const a1 = await nuevoAnuncio();
   const { pedido } = await (await postPedido(request, token, cuerpoPedido(a1, { columnas, metodo_pago: 'efectivo_recogida' }))).json();
 
-  test.skip(!(await hayGetPedido(request)), 'GET /api/pedidos/:id (T32-3) aún no está en esta rama.');
   const tokenA = await tokenDe(request, cuentas.centroA, cuentas.password);
   for (const t of [token, tokenA]) {
     const res = await getPedido(request, t, pedido.id);
@@ -171,7 +168,6 @@ test('US-35 · CA6 y CA7 · el detalle lo devuelve y no se puede cambiar', async
 
 test('US-35 · CA8 · efectivo con envío avisa sin bloquear', async ({ page, request, cuentas }) => {
   await conApi(request, cuentas);
-  test.skip(!columnas.has('metodo_entrega'), 'La entrega (US-40) aún no está en esta rama.');
   const a1 = await nuevoAnuncio();
   await alFormulario(page, cuentas, a1);
   await page.getByRole('radio', { name: 'Efectivo al recoger' }).check();
