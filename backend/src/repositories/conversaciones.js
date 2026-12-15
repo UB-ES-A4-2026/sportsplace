@@ -1,6 +1,7 @@
 import { ApiError, errorInterno } from '../errors.js';
 import { anuncioNoEncontrado } from './anuncios.js';
 import { databaseUnavailable } from './centros.js';
+import { avisarMensaje, bloquearAvisosConversacion, leerAvisosConversacion } from '../services/avisos-mensajes.js';
 
 // E05 · US-28 (T28-2): conversaciones entre el centro interesado y el centro
 // que ofrece un anuncio, y sus mensajes. Las tablas son las de T28-1
@@ -8,6 +9,7 @@ import { databaseUnavailable } from './centros.js';
 
 export const MENSAJES_POR_PAGINA = 50;
 export const LIMITE_MENSAJES_POR_MINUTO = 30;
+export const CONVERSACIONES_POR_PAGINA = 20;
 
 // «Recursos de otro centro»: una conversación ajena responde igual que una
 // inexistente (CA31).
@@ -76,6 +78,29 @@ export function aConversacion(fila, centroId, urlFoto) {
 }
 
 const COLUMNAS_MENSAJE = 'id, centro_autor_id, tipo, texto, creado_en';
+
+// US-65 CA5: un mensaje propio reciente no oculta uno ajeno aún sin leer.
+// EXISTS cuenta conversaciones, no mensajes. $1 es el centro autenticado.
+const SIN_LEER = `EXISTS (
+  SELECT 1 FROM public.mensajes pendiente
+  WHERE pendiente.conversacion_id = conv.id
+    AND pendiente.centro_autor_id = CASE WHEN conv.centro_comprador_id = $1
+      THEN conv.centro_vendedor_id ELSE conv.centro_comprador_id END
+    AND (CASE WHEN conv.centro_comprador_id = $1 THEN conv.leida_hasta_comprador
+      ELSE conv.leida_hasta_vendedor END IS NULL
+      OR pendiente.creado_en > CASE WHEN conv.centro_comprador_id = $1
+        THEN conv.leida_hasta_comprador ELSE conv.leida_hasta_vendedor END)
+)`;
+
+function resumenUltimoMensaje(fila, centroId) {
+  if (!fila.mensaje_id) return null;
+  const texto = [...(fila.texto ?? '')];
+  return {
+    texto_resumen: fila.tipo === 'oferta' ? 'Oferta' : `${texto.slice(0, 80).join('')}${texto.length > 80 ? '…' : ''}`,
+    es_mio: fila.centro_autor_id === centroId,
+    creado_en: fecha(fila.mensaje_creado_en),
+  };
+}
 
 export function createConversacionesRepository(database, { urlFoto = () => null } = {}) {
   // Traduce los fallos de PostgreSQL: los ApiError pasan tal cual; una
@@ -147,6 +172,75 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
   }
 
   return {
+    // US-65 CA3, CA4, CA8 y CA11-CA12: no se filtra por estado del anuncio.
+    // El total usa la misma pertenencia/rol que la lista, también fuera de rango.
+    async listar(usuarioId, { rol = 'todas', pagina = 1 } = {}) {
+      return ejecutar('listar las conversaciones', async () => {
+        const centroId = await centroDe(database, usuarioId);
+        const filtro = rol === 'comprador' ? 'conv.centro_comprador_id = $1'
+          : rol === 'vendedor' ? 'conv.centro_vendedor_id = $1'
+            : '$1 IN (conv.centro_comprador_id, conv.centro_vendedor_id)';
+        const { rows: [recuento] } = await database.query(
+          `SELECT count(*)::integer AS total FROM public.conversaciones conv WHERE ${filtro}`,
+          [centroId],
+        );
+        const { rows } = await database.query(
+          `SELECT conv.id, conv.centro_comprador_id, a.id AS anuncio_id, a.titulo, a.estado,
+                  (SELECT f.ruta FROM public.anuncio_fotos f
+                   WHERE f.anuncio_id = a.id AND f.es_principal LIMIT 1) AS foto_ruta,
+                  o.id AS otro_centro_id, o.nombre AS otro_centro_nombre,
+                  (to_jsonb(o)->>'eliminado_en') IS NOT NULL AS otro_centro_eliminado,
+                  ultimo.id AS mensaje_id, ultimo.texto, ultimo.tipo, ultimo.centro_autor_id,
+                  ultimo.creado_en AS mensaje_creado_en, ${SIN_LEER} AS sin_leer
+           FROM public.conversaciones conv
+           JOIN public.anuncios a ON a.id = conv.anuncio_id
+           JOIN public.centros o ON o.id = CASE WHEN conv.centro_comprador_id = $1
+             THEN conv.centro_vendedor_id ELSE conv.centro_comprador_id END
+           LEFT JOIN LATERAL (
+             SELECT id, texto, tipo, centro_autor_id, creado_en FROM public.mensajes
+             WHERE conversacion_id = conv.id ORDER BY creado_en DESC, id DESC LIMIT 1
+           ) ultimo ON TRUE
+           WHERE ${filtro}
+           ORDER BY conv.ultimo_mensaje_en DESC NULLS LAST, conv.id DESC
+           LIMIT ${CONVERSACIONES_POR_PAGINA} OFFSET (($2::bigint - 1) * ${CONVERSACIONES_POR_PAGINA})`,
+          [centroId, pagina],
+        );
+        return {
+          conversaciones: rows.map((fila) => ({
+            id: fila.id,
+            soy: fila.centro_comprador_id === centroId ? 'comprador' : 'vendedor',
+            anuncio: {
+              id: fila.anuncio_id, titulo: fila.titulo, estado: fila.estado,
+              foto_principal_url: fila.foto_ruta ? urlFoto(fila.foto_ruta) : null,
+            },
+            otro_centro: {
+              id: fila.otro_centro_id,
+              nombre: fila.otro_centro_eliminado ? 'Centro eliminado' : fila.otro_centro_nombre,
+              eliminado: fila.otro_centro_eliminado,
+            },
+            ultimo_mensaje: resumenUltimoMensaje(fila, centroId),
+            sin_leer: fila.sin_leer,
+          })),
+          pagina,
+          total: recuento.total,
+          por_pagina: CONVERSACIONES_POR_PAGINA,
+        };
+      });
+    },
+
+    // US-65 CA5, CA7, CA13 y CA16: independiente de pestaña/página; sin tope 99.
+    async contarNoLeidas(usuarioId) {
+      return ejecutar('contar las conversaciones sin leer', async () => {
+        const centroId = await centroDe(database, usuarioId);
+        const { rows: [recuento] } = await database.query(
+          `SELECT count(*)::integer AS total FROM public.conversaciones conv
+           WHERE $1 IN (conv.centro_comprador_id, conv.centro_vendedor_id) AND ${SIN_LEER}`,
+          [centroId],
+        );
+        return { total: recuento.total };
+      });
+    },
+
     // CA19: conversación del centro de la sesión (como interesado) sobre el
     // anuncio, o null. Anuncio inexistente o retirado: 404.
     async deAnuncio(usuarioId, anuncioId) {
@@ -203,6 +297,8 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
 
         const mensaje = await insertarMensaje(cliente, { conversacionId: nueva.id, centroId, usuarioId, texto });
         const fila = await conversacionDe(cliente, nueva.id, centroId);
+        await avisarMensaje(cliente, { conversacionId: nueva.id, centroAutorId: centroId,
+          centroDestinatarioId: fila.otro_centro_id, titulo: fila.titulo });
         return { conversacion: aConversacion(fila, centroId, urlFoto), mensaje };
       }));
     },
@@ -211,25 +307,26 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
     // Sin cursor, los 50 más recientes; con `antes`, los 50 anteriores a ese
     // mensaje; con `despues`, todos los posteriores (el sondeo de CA14).
     async obtener(usuarioId, id, { antes, despues } = {}) {
-      return ejecutar('leer la conversación', async () => {
-        const centroId = await centroDe(database, usuarioId);
-        const fila = await conversacionDe(database, id, centroId);
+      return ejecutar('leer la conversación', () => database.transaction(async (cliente) => {
+        const centroId = await centroDe(cliente, usuarioId);
+        const fila = await conversacionDe(cliente, id, centroId);
         if (!fila) throw conversacionNoEncontrada();
 
         const cursorId = antes ?? despues;
         if (cursorId) {
-          const { rowCount } = await database.query(
+          const { rowCount } = await cliente.query(
             'SELECT 1 FROM public.mensajes WHERE id = $1 AND conversacion_id = $2',
             [cursorId, id],
           );
           if (rowCount === 0) throw cursorNoValido(antes ? 'antes' : 'despues');
         }
+        await bloquearAvisosConversacion(cliente, id, centroId);
 
         const cursor = '(SELECT creado_en, id FROM public.mensajes WHERE id = $2)';
         let filas;
         let hayAnteriores;
         if (despues) {
-          ({ rows: filas } = await database.query(
+          ({ rows: filas } = await cliente.query(
             `SELECT ${COLUMNAS_MENSAJE} FROM public.mensajes
              WHERE conversacion_id = $1 AND (creado_en, id) > ${cursor}
              ORDER BY creado_en, id`,
@@ -238,7 +335,7 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
           // El propio cursor es anterior a los devueltos.
           hayAnteriores = true;
         } else {
-          const { rows } = await database.query(
+          const { rows } = await cliente.query(
             `SELECT ${COLUMNAS_MENSAJE} FROM public.mensajes
              WHERE conversacion_id = $1 ${antes ? `AND (creado_en, id) < ${cursor}` : ''}
              ORDER BY creado_en DESC, id DESC
@@ -249,12 +346,14 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
           filas = rows.slice(0, MENSAJES_POR_PAGINA).reverse();
         }
 
-        return {
+        const resultado = {
           conversacion: aConversacion(fila, centroId, urlFoto),
           mensajes: filas.map((mensaje) => aMensaje(mensaje, centroId)),
           hay_anteriores: hayAnteriores,
         };
-      });
+        await leerAvisosConversacion(cliente, id, centroId);
+        return resultado;
+      }));
     },
 
     // CA25, CA26, CA31, CA33 y CA34: escriben los dos centros de la
@@ -266,7 +365,10 @@ export function createConversacionesRepository(database, { urlFoto = () => null 
         if (!fila) throw conversacionNoEncontrada();
         await bloquearCentro(cliente, centroId);
         await comprobarLimite(cliente, centroId);
-        return insertarMensaje(cliente, { conversacionId: id, centroId, usuarioId, texto });
+        const mensaje = await insertarMensaje(cliente, { conversacionId: id, centroId, usuarioId, texto });
+        await avisarMensaje(cliente, { conversacionId: id, centroAutorId: centroId,
+          centroDestinatarioId: fila.otro_centro_id, titulo: fila.titulo });
+        return mensaje;
       }));
     },
   };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aceptarPedido, cancelarPedido, rechazarPedido } from './accionesPedido.js';
+import { aceptarPedido, cancelarPedido, rechazarPedido, valorarPedido } from './accionesPedido.js';
 
 test('US-33 CA6: aceptarPedido hace POST /pedidos/:id/aceptar sin cuerpo y devuelve el pedido', async () => {
   const llamadas = [];
@@ -44,4 +44,17 @@ test('las tres dejan pasar el error de la API', async () => {
   await assert.rejects(aceptarPedido('x', async () => { throw fallo; }), fallo);
   await assert.rejects(rechazarPedido('x', { motivoCodigo: 'otro', motivoTexto: null }, async () => { throw fallo; }), fallo);
   await assert.rejects(cancelarPedido('x', { motivoCodigo: 'otro', motivoTexto: null }, async () => { throw fallo; }), fallo);
+});
+
+test('US-44 CA11: valorarPedido hace POST /pedidos/:id/valoracion con el cuerpo y devuelve la valoración', async () => {
+  const llamadas = [];
+  const valoracion = { id: 'v1', pedido_id: 'p/1', puntuacion: 4, comentario: 'Muy bien.' };
+  const resultado = await valorarPedido('p/1', { puntuacion: 4, comentario: 'Muy bien.' }, async (...args) => {
+    llamadas.push(args);
+    return { valoracion };
+  });
+  assert.deepEqual(llamadas, [['/pedidos/p%2F1/valoracion', { method: 'POST', body: { puntuacion: 4, comentario: 'Muy bien.' } }]]);
+  assert.deepEqual(resultado, valoracion);
+  const fallo = new Error('409');
+  await assert.rejects(valorarPedido('x', { puntuacion: 4 }, async () => { throw fallo; }), fallo);
 });

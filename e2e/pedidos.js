@@ -59,9 +59,7 @@ export async function anuncio(db, id) {
 
 export async function retirarAnuncios(db, ids) {
   if (ids.length === 0) return;
-  if (await hayTablaPedidos(db)) {
-    await db.query('DELETE FROM public.pedidos WHERE anuncio_id = ANY($1::uuid[])', [ids]);
-  }
+  await db.query('DELETE FROM public.pedidos WHERE anuncio_id = ANY($1::uuid[])', [ids]);
   await db.query(
     "UPDATE public.anuncios SET estado = 'retirado', retirado_en = coalesce(retirado_en, now()), entregado_en = NULL WHERE id = ANY($1::uuid[])",
     [ids],
@@ -122,24 +120,6 @@ export async function insertarPedido(db, { anuncioId, compradorId, vendedorId, a
   return fila.id;
 }
 
-// Mientras la pieza no esté fusionada en la rama de la historia, sus casos se omiten con el motivo.
-// QA (T32-6) quita estas comprobaciones antes de la PR story → dev: allí todo tiene que ejecutarse.
-export async function hayTablaPedidos(db) {
-  const { rows: [{ existe }] } = await db.query("SELECT to_regclass('public.pedidos') IS NOT NULL AS existe");
-  return existe;
-}
-
-// Con T32-2, un cuerpo vacío responde 400 DATOS_INVALIDOS; sin la ruta, 404.
-export async function hayPostPedidos(request, token) {
-  const res = await request.post('/api/pedidos', { headers: autorizacion(token), data: {} });
-  return res.status() === 400;
-}
-
-// Con T32-3 la ruta exige sesión (401); sin ella, 404 genérico.
-export async function hayGetPedido(request) {
-  return (await request.get(`/api/pedidos/${INEXISTENTE}`)).status() === 401;
-}
-
 export function postPedido(request, token, datos) {
   return request.post('/api/pedidos', { headers: autorizacion(token), data: datos });
 }
@@ -161,24 +141,23 @@ export function boton(page, nombre) {
     .or(page.getByRole('link', { name: nombre, exact: true }));
 }
 
+// #370: abren la pantalla y comprueban que está; ya no se omite el caso si falta (antes, `hay…` por detección).
 // T32-4: la pantalla `/anuncios/:id/pedir` se titula «Hacer un pedido».
-export async function hayFormularioPedir(page, anuncioId) {
+export async function abrirFormularioPedir(page, anuncioId) {
   await page.goto(`/anuncios/${anuncioId}/pedir`);
-  return page.getByRole('heading', { level: 1, name: 'Hacer un pedido' })
-    .waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  await expect(page.getByRole('heading', { level: 1, name: 'Hacer un pedido' })).toBeVisible();
 }
 
 // T32-4: «Pedir» en el detalle de un anuncio de otro centro (sobre la pantalla de T24-2).
-export async function hayBotonPedir(page, anuncioId) {
+export async function abrirDetalleConPedir(page, anuncioId) {
   await page.goto(`/anuncios/${anuncioId}`);
-  return boton(page, 'Pedir').waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  await expect(boton(page, 'Pedir')).toBeVisible();
 }
 
 // T32-5: la pantalla `/pedidos/:id` se titula «Pedido de <titulo_anuncio>».
-export async function hayPantallaPedido(page, pedidoId) {
+export async function abrirPedido(page, pedidoId) {
   await page.goto(`/pedidos/${pedidoId}`);
-  return page.getByRole('heading', { level: 1, name: /^Pedido de / })
-    .waitFor({ timeout: 5_000 }).then(() => true, () => false);
+  await expect(page.getByRole('heading', { level: 1, name: /^Pedido de / })).toBeVisible();
 }
 
 // #388: el estado del pedido se comprueba en su etiqueta de la cabecera, no en cualquier texto de la pantalla.

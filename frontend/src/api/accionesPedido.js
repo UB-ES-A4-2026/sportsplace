@@ -26,3 +26,9 @@ export async function cancelarPedido(id, { motivoCodigo, motivoTexto }, llamarAp
   });
   return pedido;
 }
+
+// US-44 CA11: POST /api/pedidos/:id/valoracion { puntuacion, comentario? } → 201 { valoracion }.
+export async function valorarPedido(id, cuerpo, llamarApi = api) {
+  const { valoracion } = await llamarApi(`/pedidos/${encodeURIComponent(id)}/valoracion`, { method: 'POST', body: cuerpo });
+  return valoracion;
+}
