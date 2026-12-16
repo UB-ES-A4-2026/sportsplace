@@ -21,6 +21,7 @@ Sprint 2: [estrategia de verificación y test, métricas y umbral de cobertura (
 
 T12-6: [imagen de producción y procedimiento de despliegue](docs/despliegue-pruebas.md).
 **Entorno de pruebas:** [https://sportsplace-pruebas.onrender.com](https://sportsplace-pruebas.onrender.com).
+**Producción:** [https://sportsplace.onrender.com](https://sportsplace.onrender.com), desde `main`.
 Está alojado en **Render, plan gratuito**, en un único Web Service para la web y
 la API mediante el `Dockerfile` de la raíz; se acepta el arranque en frío.
 El flujo acordado pasa a ser **`story/...` → `dev` → `staging` → `main`**:
@@ -28,16 +29,17 @@ El flujo acordado pasa a ser **`story/...` → `dev` → `staging` → `main`**:
 La rama y su protección se activaron el 4/11/2026; el cambio de rama en Render
 inició un despliegue correcto de `c8bb2e1`.
 [Capturas, checks y alcance de la evidencia](docs/evidencias/staging-2026-11-04/README.md).
-Queda registrar la primera promoción por PR `dev` → `staging`, con su Auto-Deploy
-y smoke posteriores del mismo commit; el primer smoke de creación precedió al cambio de Render.
+La primera promoción y el smoke de staging se acreditaron en #213 tras #258
+([run 42485463538](https://github.com/UB-ES-A4-2026/sportsplace/actions/runs/42485463538)).
 El Auto-Deploy de la PR #145 y el `deploy:check` contra la URL real quedaron
 [comprobados y aceptados el 29/10/2026](https://github.com/UB-ES-A4-2026/sportsplace/issues/86#issuecomment-6500493326).
 El workflow [Smoke Render (T12-6)](.github/workflows/smoke-render.yml) pasa a programar una
-comprobación con cada push a `staging`: espera a que `/api/health` identifique ese mismo
+comprobación con cada push a `staging` (QA) o `main` (producción): espera a que `/api/health` identifique ese mismo
 commit y ejecuta `deploy:check` contra la URL HTTPS. La espera se ejecuta en una
 rama de CI conservada para que no bloquee los checks que Render necesita para
 desplegar. El smoke automático desde `dev` se integró mediante #147 y #86 está
-cerrada; el cambio a `staging` necesita su propia evidencia de despliegue y smoke.
+cerrada. La ampliación de producción se sigue en [#394](https://github.com/UB-ES-A4-2026/sportsplace/issues/394):
+solo se cierra al acreditar un push automático de `main` en verde y que staging conserva su disparador.
 
 ## Tecnologías
 
@@ -121,7 +123,7 @@ Se utiliza **`staging`**, en lugar del nombre inicial `test`, para conservar las
 #### `staging`: versión desplegada para QA
 
 - Se crea desde `dev` actualizado y recibe sus versiones mediante pull request `dev` → `staging`, con una aprobación ajena y los mismos checks obligatorios que `dev`.
-- Render despliega únicamente `staging`, después del CI. Cada push a esta rama programa un smoke que espera y comprueba el SHA exacto publicado.
+- El servicio de QA de Render despliega `staging`, después del CI. Cada push a esta rama programa un smoke que espera y comprueba el SHA exacto publicado. El servicio de producción despliega `main` y utiliza su propia URL y smoke.
 - QA prueba la versión de la URL HTTPS y registra el commit, los criterios revisados y el resultado. Un smoke verde comprueba el despliegue HTTP; no sustituye esta validación funcional.
 - La versión validada se promueve con una pull request `staging` → `main`. Si entra otro commit en `staging`, la validación de la entrega debe corresponder a esa nueva versión.
 - Las correcciones se preparan desde su historia o desde `dev`, según su alcance, y recorren `dev` → `staging` antes de la entrega. No se programa ni se fuerza el historial directamente en `staging`.
@@ -533,7 +535,7 @@ docker run --rm -v "${PWD}/tools:/repo:ro" -w /tmp/sportsplace-tools node:24-boo
 
 La copia y sus dependencias quedan en el contenedor temporal. No invocar el servicio `dbtools` sin `--dry-run` para ejecutar estas pruebas: su entrada está destinada a aplicar migraciones.
 
-El workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) se ejecuta en cada pull request y en cada push a `main`, `dev` y `staging`. Con Node.js 24 instala las dependencias con `npm ci` y ejecuta cinco jobs: backend (lint y tests), frontend (lint, tests disponibles y build), herramientas (lint y tests), imagen Docker de despliegue (build y comprobación HTTP local) y E2E con Playwright y Supabase local aislado. El smoke remoto es otro workflow y solo se programa con los pushes a la rama desplegada `staging`.
+El workflow ([.github/workflows/ci.yml](.github/workflows/ci.yml)) se ejecuta en cada pull request y en cada push a `main`, `dev` y `staging`. Con Node.js 24 instala las dependencias con `npm ci` y ejecuta cinco jobs: backend (lint y tests), frontend (lint, tests disponibles y build), herramientas (lint y tests), imagen Docker de despliegue (build y comprobación HTTP local) y E2E con Playwright y Supabase local aislado. El smoke remoto es otro workflow: los pushes a `staging` comprueban QA y los de `main` comprueban producción; `dev` no se despliega en estos servicios.
 
 Para reproducir el lint, los tests unitarios de backend/tools y el build del frontend en local antes de abrir una pull request, ejecutar desde la raíz:
 
